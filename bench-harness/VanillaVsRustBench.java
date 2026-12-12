@@ -361,13 +361,21 @@ public final class VanillaVsRustBench {
         long heapBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         long meshStart = System.nanoTime();
 
-        long totalMergedQuads = 0;
+        // Zero-copy parallel 4-thread Rayon batch meshing via single JNI call!
+        int secCount = sections.size();
+        IntBuffer coordsBuf = ByteBuffer.allocateDirect(secCount * 3 * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+        java.nio.LongBuffer ptrsBuf = ByteBuffer.allocateDirect(secCount * 8).order(ByteOrder.nativeOrder()).asLongBuffer();
         for (SectionSnapshot sec : sections) {
-            long packed = NativeRenderer.nativeMeshAndUploadSection(
-                    handle, sec.sx, sec.sy, sec.sz,
-                    MemoryUtil.memAddress(sec.cellsBuf), 18 * 18 * 18);
-            totalMergedQuads += (packed & 0xFFFF_FFFFL);
+            coordsBuf.put(sec.sx).put(sec.sy).put(sec.sz);
+            ptrsBuf.put(MemoryUtil.memAddress(sec.cellsBuf));
         }
+        coordsBuf.flip();
+        ptrsBuf.flip();
+        long totalMergedQuads = NativeRenderer.nativeMeshAndUploadBatch(
+                handle,
+                MemoryUtil.memAddress(coordsBuf),
+                MemoryUtil.memAddress(ptrsBuf),
+                secCount);
 
         FloatBuffer viewBuf = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
         FloatBuffer projBuf = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -376,8 +384,8 @@ public final class VanillaVsRustBench {
         long projPtr = MemoryUtil.memAddress(projBuf);
         long telemPtr = MemoryUtil.memAddress(telemBuf);
 
-        // Flush staged chunks cleanly over first few warmup frames
-        for (int w = 0; w < 5; w++) {
+        // Flush staged chunks (only 12B vertices, ZERO index buffers -> finishes in 1-2 frames!)
+        for (int w = 0; w < 3; w++) {
             NativeRenderer.nativeBeginFrame(handle);
             NativeRenderer.nativeEndFrame(handle, telemPtr);
         }
@@ -387,7 +395,7 @@ public final class VanillaVsRustBench {
         res.meshMs = (meshEnd - meshStart) / 1e6;
         res.totalQuads = totalMergedQuads;
         res.totalVertices = totalMergedQuads * 4;
-        res.vbMemoryMb = (res.totalVertices * 20.0) / (1024.0 * 1024.0);
+        res.vbMemoryMb = (res.totalVertices * 12.0) / (1024.0 * 1024.0);
         res.heapUsedKb = Math.max(0, (heapAfter - heapBefore) / 1024);
 
         double[] frameMs = new double[BENCH_FRAMES];

@@ -30,10 +30,20 @@ fn compile_wgsl_to_spv(wgsl_path: &Path, out_dir: &Path) {
         ..Default::default()
     };
 
-    for (stage, entry, suffix) in [
-        (naga::ShaderStage::Vertex, "vs_main", "vs"),
-        (naga::ShaderStage::Fragment, "fs_main", "fs"),
-    ] {
+    let entries: &[(&str, naga::ShaderStage, &str)] = if stem == "chunk" {
+        &[
+            ("vs_main", naga::ShaderStage::Vertex, "vs"),
+            ("fs_solid", naga::ShaderStage::Fragment, "fs_solid"),
+            ("fs_cutout", naga::ShaderStage::Fragment, "fs_cutout"),
+        ]
+    } else {
+        &[
+            ("vs_main", naga::ShaderStage::Vertex, "vs"),
+            ("fs_main", naga::ShaderStage::Fragment, "fs"),
+        ]
+    };
+
+    for &(entry, stage, suffix) in entries {
         let pipeline_opts = naga::back::spv::PipelineOptions {
             shader_stage: stage,
             entry_point: entry.to_string(),

@@ -9,7 +9,8 @@ use ash::vk;
 use std::ffi::CStr;
 
 const CHUNK_VS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunk_vs.spv"));
-const CHUNK_FS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunk_fs.spv"));
+const CHUNK_FS_SOLID_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunk_fs_solid.spv"));
+const CHUNK_FS_CUTOUT_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunk_fs_cutout.spv"));
 const ENTITY_VS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/entity_vs.spv"));
 const ENTITY_FS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/entity_fs.spv"));
 const PARTICLE_VS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/particle_vs.spv"));
@@ -52,6 +53,7 @@ fn create_shader_module(device: &ash::Device, bytes: &[u8]) -> Result<vk::Shader
 struct PipelineBuildSpec<'a> {
     vs_spv: &'a [u8],
     fs_spv: &'a [u8],
+    fs_entry: &'a CStr,
     bindings: &'a [vk::VertexInputBindingDescription],
     attributes: &'a [vk::VertexInputAttributeDescription],
     layout: vk::PipelineLayout,
@@ -71,7 +73,6 @@ fn build_graphics_pipeline(
     let fs_mod = create_shader_module(&dev.device, spec.fs_spv)?;
 
     let vs_entry = CStr::from_bytes_with_nul(b"vs_main\0").unwrap();
-    let fs_entry = CStr::from_bytes_with_nul(b"fs_main\0").unwrap();
 
     let stages = [
         vk::PipelineShaderStageCreateInfo::default()
@@ -81,7 +82,7 @@ fn build_graphics_pipeline(
         vk::PipelineShaderStageCreateInfo::default()
             .stage(vk::ShaderStageFlags::FRAGMENT)
             .module(fs_mod)
-            .name(fs_entry),
+            .name(spec.fs_entry),
     ];
 
     let vertex_input = vk::PipelineVertexInputStateCreateInfo::default()
@@ -166,16 +167,17 @@ impl RenderPipelines {
         descriptors: &DescriptorSystem,
         render_pass: vk::RenderPass,
     ) -> Result<Self, RenderError> {
-        // 1. Chunk Pipeline Layout (16-byte push constant: chunk_origin_and_cutoff)
+        // 1. Chunk Pipeline Layout (uses SSBO chunk_layout + 16-byte per-layer push constant)
         let chunk_pc = [vk::PushConstantRange::default()
-            .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)
+            .stage_flags(vk::ShaderStageFlags::FRAGMENT)
             .offset(0)
             .size(16)];
+        let chunk_sets = [descriptors.chunk_layout];
         let world_sets = [descriptors.world_layout];
         let chunk_layout = unsafe {
             dev.device.create_pipeline_layout(
                 &vk::PipelineLayoutCreateInfo::default()
-                    .set_layouts(&world_sets)
+                    .set_layouts(&chunk_sets)
                     .push_constant_ranges(&chunk_pc),
                 None,
             )
@@ -185,11 +187,16 @@ impl RenderPipelines {
         let chunk_bindings = [ChunkVertex::binding_description()];
         let chunk_attrs = ChunkVertex::attribute_descriptions();
 
+        let fs_solid_entry = CStr::from_bytes_with_nul(b"fs_solid\0").unwrap();
+        let fs_cutout_entry = CStr::from_bytes_with_nul(b"fs_cutout\0").unwrap();
+        let fs_main_entry = CStr::from_bytes_with_nul(b"fs_main\0").unwrap();
+
         let chunk_solid = build_graphics_pipeline(
             dev,
             PipelineBuildSpec {
                 vs_spv: CHUNK_VS_SPV,
-                fs_spv: CHUNK_FS_SPV,
+                fs_spv: CHUNK_FS_SOLID_SPV,
+                fs_entry: fs_solid_entry,
                 bindings: &chunk_bindings,
                 attributes: &chunk_attrs,
                 layout: chunk_layout,
@@ -206,7 +213,8 @@ impl RenderPipelines {
             dev,
             PipelineBuildSpec {
                 vs_spv: CHUNK_VS_SPV,
-                fs_spv: CHUNK_FS_SPV,
+                fs_spv: CHUNK_FS_CUTOUT_SPV,
+                fs_entry: fs_cutout_entry,
                 bindings: &chunk_bindings,
                 attributes: &chunk_attrs,
                 layout: chunk_layout,
@@ -223,7 +231,8 @@ impl RenderPipelines {
             dev,
             PipelineBuildSpec {
                 vs_spv: CHUNK_VS_SPV,
-                fs_spv: CHUNK_FS_SPV,
+                fs_spv: CHUNK_FS_SOLID_SPV,
+                fs_entry: fs_solid_entry,
                 bindings: &chunk_bindings,
                 attributes: &chunk_attrs,
                 layout: chunk_layout,
@@ -258,6 +267,7 @@ impl RenderPipelines {
             PipelineBuildSpec {
                 vs_spv: ENTITY_VS_SPV,
                 fs_spv: ENTITY_FS_SPV,
+                fs_entry: fs_main_entry,
                 bindings: &entity_bindings,
                 attributes: &entity_attrs,
                 layout: entity_layout,
@@ -286,6 +296,7 @@ impl RenderPipelines {
             PipelineBuildSpec {
                 vs_spv: PARTICLE_VS_SPV,
                 fs_spv: PARTICLE_FS_SPV,
+                fs_entry: fs_main_entry,
                 bindings: &particle_bindings,
                 attributes: &particle_attrs,
                 layout: particle_layout,
@@ -315,6 +326,7 @@ impl RenderPipelines {
             PipelineBuildSpec {
                 vs_spv: SKY_VS_SPV,
                 fs_spv: SKY_FS_SPV,
+                fs_entry: fs_main_entry,
                 bindings: &sky_bindings,
                 attributes: &sky_attrs,
                 layout: sky_layout,
@@ -350,6 +362,7 @@ impl RenderPipelines {
             PipelineBuildSpec {
                 vs_spv: GUI_VS_SPV,
                 fs_spv: GUI_FS_SPV,
+                fs_entry: fs_main_entry,
                 bindings: &gui_bindings,
                 attributes: &gui_attrs,
                 layout: gui_layout,

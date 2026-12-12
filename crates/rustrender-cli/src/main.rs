@@ -175,13 +175,13 @@ fn main() {
     println!("\n[BENCH 1] Rust Parallel Chunk Meshing ({} sections, 4 threads cap)", sections.len());
     println!("  Naive culled meshing : {:7.2} ms ({:.0} sec/s) | {} quads", naive_ms, sections.len() as f64 / (naive_ms / 1000.0), naive_quads);
     println!("  Greedy + AO meshing  : {:7.2} ms ({:.0} sec/s) | {} quads ({:.1}% quad reduction)", greedy_ms, sections.len() as f64 / (greedy_ms / 1000.0), greedy_quads, quad_reduction);
-    println!("  Vertex buffer memory : {:.2} MiB (Vanilla 32B naive) -> {:.2} MiB (RustRender 20B greedy) = {:.1}% bandwidth/VRAM saved!", vanilla_vb_mb, rustrender_vb_mb, vram_reduction);
+    println!("  Vertex buffer memory : {:.2} MiB (Vanilla 32B naive) -> {:.2} MiB (RustRender 12B greedy + 0B per-chunk IBO) = {:.1}% bandwidth/VRAM saved!", vanilla_vb_mb, rustrender_vb_mb, vram_reduction);
 
-    // Upload all meshed sections to Vulkan GPU Arena
+    // Upload all meshed sections with Sodium 6-face directional buckets (zero per-chunk index buffers!)
     for (pos, m) in coords.iter().zip(greedy_meshes.into_iter()) {
-        renderer.upload_chunk_section(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Solid, m.solid.vertices, m.solid.indices);
-        renderer.upload_chunk_section(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Cutout, m.cutout.vertices, m.cutout.indices);
-        renderer.upload_chunk_section(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Translucent, m.translucent.vertices, m.translucent.indices);
+        renderer.upload_chunk_section_directional(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Solid, m.solid.vertices, m.solid.face_quad_counts);
+        renderer.upload_chunk_section_directional(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Cutout, m.cutout.vertices, m.cutout.face_quad_counts);
+        renderer.upload_chunk_section_directional(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Translucent, m.translucent.vertices, m.translucent.face_quad_counts);
     }
 
     // -------------------------------------------------------------------------

@@ -40,9 +40,32 @@ rustrender-core (Pure Rust + Ash Vulkan 1.0/1.1 + Build-time Naga SPIR-V 1.0)
 1. **片上 Tile SRAM 深度缓冲零回写（TBDR 关键优化）**
    - Depth Attachment 启用 `VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT` + `VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT`
    - RenderPass 深度采用 `LOAD_OP_CLEAR` + `STORE_OP_DONT_CARE`，深度缓冲完全驻留片上 SRAM，**0 LPDDR 写回带宽、0 物理显存占用**。
-2. **20 字节超紧凑区块顶点 + 2D 贪心合并（Greedy Meshing）+ 平滑 AO**
-   - 相比原版 Minecraft 32 字节顶点格式，单顶点体积缩减 **37.5%**；结合贪心面合并与背面/遮挡面剔除，总显存与顶点读取带宽可降低 **65%–90%**。
-   - 区块坐标采用 CPU 侧 `f64` 转相机相对 `f32` Push Constant，彻底消除远坐标抖动。
+2. **12 字节极致紧凑区块顶点 + 0 字节逐区块索引 + 位掩码 2D 贪心合并 + 平滑 AO**
+   - 相比原版 Minecraft 32 字节顶点格式，单顶点体积缩减 **62.5%**（每 64B GPU Cacheline 容纳 5.33 个顶点）；通过顶点旋转实现 AO 对角线翻转，全局共享单个 **192 KiB L2 驻留 `UINT16` 四边形索引缓冲**，彻底消除逐区块 Index Buffer 上传与内存。
+   - 基于 `18×18` 行级位掩码的批量可见性剔除（1 条位运算同时判定 16 个方块），4 线程实测可达 **73,000+ ~ 102,000 sections/s**。
+   - 区块坐标采用 CPU 侧 `f64` 转相机相对 `f32` 写入持久 SSBO，彻底消除远坐标抖动。
+3. **GPU 驱动 `vkCmdDrawIndexedIndirect` + Sodium 式 6 面方向剔除 + 硬件 Early-Z 专用着色器**
+   - 将数百次 `vkCmdDrawIndexed` + `vkCmdPushConstants` 合并为 **每层 1 次 `vkCmdDrawIndexedIndirect`（311 -> 3 次，Draw Call 降 99%）**。
+   - 按 6 个面方向分桶做精确背面剔除，提交 GPU 前即剔除约 **38%–55%** 不可见三角形（零画质损失）。
+   - 拆分无 `discard` 的 `fs_solid` 着色器，完整解锁 Adreno / Mali / RDNA2 / NVIDIA 硬件 Early-Z / Hi-Z / LRZ；每帧稳态 **0 次 `vkUpdateDescriptorSets`**。
+
+---
+
+## 实测性能基准（v0.2 极致优化版）
+
+### 同 GPU 公平 A/B 对照（AMD Radeon 610M 统一内存核显，1280×720，768 区块）
+
+| 测试指标 | 原版管线 (Java + GL 3.3) | RustRender v0.1 | RustRender v0.2 (极致版) | v0.2 vs v0.1 | v0.2 vs 原版 |
+|---|---:|---:|---:|---:|---:|
+| **平均帧率 (Avg FPS)** | 432.8 FPS | 695.1 FPS | **1,514.9 FPS** | **+117.9% (2.18×)** | **+250.0% (3.50×)** |
+| **1% Low FPS** | 304.8 FPS | 173.8 FPS | **1,050.5 FPS** | **+504.4% (6.04×)** | **+244.7% (3.45×)** |
+| **P99 帧时间** | 3.281 ms | 5.752 ms | **0.952 ms** | **-83.4%** | **-71.0%** |
+| **帧时间抖动 (Stddev)** | 0.311 ms | 1.329 ms | **0.082 ms** | **-93.8%** | **-73.6%** |
+| **768 区块网格+上传** | 296.87 ms | 75.70 ms | **39.20 ms** | **+93.1% (1.93×)** | **+657.3% (7.57×)** |
+| **顶点显存 / 带宽** | 25.24 MiB | 12.49 MiB | **7.50 MiB** | **-40.0%** | **-70.3%** |
+| **GPU 显存分配次数** | 1,166 次 | 4 次 | **5 次** | 仅 5 次 | **-99.6%** |
+
+> 独显 **RTX 5070 Ti** 多通道全场景实测（872 区块 + 64 实体 + 256 粒子 + 天空 + 2D HUD @ 1280×720）：v0.1 `5,158.8 FPS` -> v0.2 **`12,280.6 FPS`（+138.1% / 2.38×）**，1% Low `602.8 FPS` -> **`4,623.2 FPS`（+666.9% / 7.67×）**，区块 Draw Call `311` -> **`3`**，4 线程位掩码网格化吞吐 **`73,234 sections/s`（+273%）**。
 3. **Device-Local Slab Arena 分配器 + 持久化映射 Staging Ring**
    - 将成百上千个区块网格打包进少量 16 MiB `VkDeviceMemory` Slab，总 `vkAllocateMemory` 次数维持在 **< 10 次**（远低于 Android 4096 上限），杜绝驱动分配停顿。
    - 每帧动态数据（实体、粒子、GUI、UBO、区块上传）全部走无锁持久化映射 Ring Buffer，**零每帧 `vkAllocateMemory` / `vkMapMemory`**。

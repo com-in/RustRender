@@ -76,6 +76,16 @@ public final class NativeRenderer {
             int sx, int sy, int sz,
             long voxelCellsPtr, int cellCount);
 
+    /**
+     * Parallel 4-thread Rayon batch meshing directly from off-heap coordinate + pointer arrays.
+     * Eliminates per-section JNI transitions and `.to_vec()` copies.
+     */
+    public static native long nativeMeshAndUploadBatch(
+            long handle,
+            long coordsIntPtr,
+            long cellsPtrsLongPtr,
+            int sectionCount);
+
     public static native void nativeRemoveChunkSection(long handle, int sx, int sy, int sz);
 
     // --- Entities, Particles, GUI ---

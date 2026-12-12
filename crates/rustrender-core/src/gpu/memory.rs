@@ -8,7 +8,11 @@ pub fn align_up(value: u64, alignment: u64) -> u64 {
     if alignment <= 1 {
         return value;
     }
-    (value + alignment - 1) & !(alignment - 1)
+    if alignment.is_power_of_two() {
+        (value + alignment - 1) & !(alignment - 1)
+    } else {
+        ((value + alignment - 1) / alignment) * alignment
+    }
 }
 
 /// Handle to a sub-allocated slice inside a device-local Slab Arena.
@@ -267,7 +271,9 @@ impl StagingRingBuffer {
                 vk::BufferUsageFlags::TRANSFER_SRC
                     | vk::BufferUsageFlags::VERTEX_BUFFER
                     | vk::BufferUsageFlags::INDEX_BUFFER
-                    | vk::BufferUsageFlags::UNIFORM_BUFFER,
+                    | vk::BufferUsageFlags::UNIFORM_BUFFER
+                    | vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::INDIRECT_BUFFER,
             )
             .sharing_mode(vk::SharingMode::EXCLUSIVE);
 
@@ -423,4 +429,283 @@ pub fn create_image_2d(
         .map_err(|e| RenderError::Vulkan("vkBindImageMemory", e))?;
 
     Ok((image, memory))
+}
+
+/// Static immutable GPU buffer uploaded ONCE into pure `DEVICE_LOCAL` VRAM (via one-shot staging copy).
+/// Guarantees zero PCIe bus traffic on discrete GPUs and optimal L2-cached tile fetches on Adreno/Mali!
+pub struct StaticGpuBuffer {
+    pub buffer: vk::Buffer,
+    pub memory: vk::DeviceMemory,
+    pub size: u64,
+}
+
+impl StaticGpuBuffer {
+    pub fn from_slice<T: bytemuck::Pod>(
+        dev: &VkDeviceContext,
+        usage: vk::BufferUsageFlags,
+        data: &[T],
+    ) -> Result<Self, RenderError> {
+        let bytes = bytemuck::cast_slice::<T, u8>(data);
+        let size = (bytes.len() as u64).max(16);
+
+        // 1. Create pure DEVICE_LOCAL destination buffer
+        let dst_info = vk::BufferCreateInfo::default()
+            .size(size)
+            .usage(usage | vk::BufferUsageFlags::TRANSFER_DST)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+        let buffer = unsafe { dev.device.create_buffer(&dst_info, None) }
+            .map_err(|e| RenderError::Vulkan("vkCreateBuffer(static_dst)", e))?;
+        let dst_req = unsafe { dev.device.get_buffer_memory_requirements(buffer) };
+        let dst_mem_type = dev.find_memory_type(
+            dst_req.memory_type_bits,
+            vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            vk::MemoryPropertyFlags::empty(),
+        )?;
+        let memory = unsafe {
+            dev.device.allocate_memory(
+                &vk::MemoryAllocateInfo::default()
+                    .allocation_size(dst_req.size)
+                    .memory_type_index(dst_mem_type),
+                None,
+            )
+        }
+        .map_err(|e| RenderError::Vulkan("vkAllocateMemory(static_dst)", e))?;
+        unsafe { dev.device.bind_buffer_memory(buffer, memory, 0) }
+            .map_err(|e| RenderError::Vulkan("vkBindBufferMemory(static_dst)", e))?;
+
+        // 2. Temporary staging buffer + one-shot transfer command
+        let src_info = vk::BufferCreateInfo::default()
+            .size(size)
+            .usage(vk::BufferUsageFlags::TRANSFER_SRC)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+        let src_buf = unsafe { dev.device.create_buffer(&src_info, None) }
+            .map_err(|e| RenderError::Vulkan("vkCreateBuffer(static_src)", e))?;
+        let src_req = unsafe { dev.device.get_buffer_memory_requirements(src_buf) };
+        let src_mem_type = dev.find_memory_type(
+            src_req.memory_type_bits,
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            vk::MemoryPropertyFlags::empty(),
+        )?;
+        let src_mem = unsafe {
+            dev.device.allocate_memory(
+                &vk::MemoryAllocateInfo::default()
+                    .allocation_size(src_req.size)
+                    .memory_type_index(src_mem_type),
+                None,
+            )
+        }
+        .map_err(|e| RenderError::Vulkan("vkAllocateMemory(static_src)", e))?;
+        unsafe {
+            dev.device
+                .bind_buffer_memory(src_buf, src_mem, 0)
+                .map_err(|e| RenderError::Vulkan("vkBindBufferMemory(static_src)", e))?;
+            let ptr = dev
+                .device
+                .map_memory(src_mem, 0, size, vk::MemoryMapFlags::empty())
+                .map_err(|e| RenderError::Vulkan("vkMapMemory(static_src)", e))?;
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr as *mut u8, bytes.len());
+            dev.device.unmap_memory(src_mem);
+
+            let pool = dev
+                .device
+                .create_command_pool(
+                    &vk::CommandPoolCreateInfo::default()
+                        .queue_family_index(dev.graphics_queue_family)
+                        .flags(vk::CommandPoolCreateFlags::TRANSIENT),
+                    None,
+                )
+                .map_err(|e| RenderError::Vulkan("vkCreateCommandPool(static)", e))?;
+            let cmd = dev
+                .device
+                .allocate_command_buffers(
+                    &vk::CommandBufferAllocateInfo::default()
+                        .command_pool(pool)
+                        .level(vk::CommandBufferLevel::PRIMARY)
+                        .command_buffer_count(1),
+                )
+                .map_err(|e| RenderError::Vulkan("vkAllocateCommandBuffers(static)", e))?[0];
+            dev.device
+                .begin_command_buffer(
+                    cmd,
+                    &vk::CommandBufferBeginInfo::default()
+                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                )
+                .map_err(|e| RenderError::Vulkan("vkBeginCommandBuffer(static)", e))?;
+            let region = [vk::BufferCopy::default().size(size)];
+            dev.device.cmd_copy_buffer(cmd, src_buf, buffer, &region);
+            dev.device
+                .end_command_buffer(cmd)
+                .map_err(|e| RenderError::Vulkan("vkEndCommandBuffer(static)", e))?;
+            let cmds = [cmd];
+            dev.device
+                .queue_submit(
+                    dev.graphics_queue,
+                    &[vk::SubmitInfo::default().command_buffers(&cmds)],
+                    vk::Fence::null(),
+                )
+                .map_err(|e| RenderError::Vulkan("vkQueueSubmit(static)", e))?;
+            dev.device
+                .queue_wait_idle(dev.graphics_queue)
+                .map_err(|e| RenderError::Vulkan("vkQueueWaitIdle(static)", e))?;
+            dev.device.destroy_command_pool(pool, None);
+            dev.device.destroy_buffer(src_buf, None);
+            dev.device.free_memory(src_mem, None);
+        }
+
+        Ok(Self {
+            buffer,
+            memory,
+            size,
+        })
+    }
+
+    pub unsafe fn destroy(&mut self, device: &ash::Device) {
+        device.destroy_buffer(self.buffer, None);
+        device.free_memory(self.memory, None);
+    }
+}
+
+/// Fixed-offset persistently mapped per-frame GPU buffer holding:
+/// - `FrameUniforms` UBO (256 B)
+/// - `ChunkInstanceBuffer` SSBO (`MAX_CHUNK_INSTANCES * 16 B` = 64 KiB)
+/// - `VkDrawIndexedIndirectCommand` array (`MAX_CHUNK_INSTANCES * 20 B` = 80 KiB)
+/// Enables ZERO `vkUpdateDescriptorSets` per frame and single-call `vkCmdDrawIndexedIndirect`!
+pub struct PerFrameGpuArena {
+    pub buffer: vk::Buffer,
+    pub memory: vk::DeviceMemory,
+    mapped_ptr: NonNull<u8>,
+    pub frames_in_flight: usize,
+    pub slot_stride: u64,
+    pub ubo_size: u64,
+    pub origins_rel_offset: u64,
+    pub origins_size: u64,
+    pub indirect_rel_offset: u64,
+    pub indirect_size: u64,
+}
+
+unsafe impl Send for PerFrameGpuArena {}
+unsafe impl Sync for PerFrameGpuArena {}
+
+impl PerFrameGpuArena {
+    pub const MAX_CHUNK_INSTANCES: usize = 4096;
+
+    pub fn new(dev: &VkDeviceContext, frames_in_flight: usize) -> Result<Self, RenderError> {
+        let frames = frames_in_flight.max(1);
+        let align = dev
+            .profile
+            .min_ubo_alignment
+            .max(dev.profile.min_ssbo_alignment)
+            .max(256);
+
+        let ubo_size = 256u64;
+        let origins_rel_offset = align_up(ubo_size, align);
+        let origins_size = (Self::MAX_CHUNK_INSTANCES * 16) as u64;
+        let indirect_rel_offset = align_up(origins_rel_offset + origins_size, align);
+        let indirect_size = (Self::MAX_CHUNK_INSTANCES * std::mem::size_of::<vk::DrawIndexedIndirectCommand>()) as u64;
+        let slot_stride = align_up(indirect_rel_offset + indirect_size, align);
+        let total_size = slot_stride * frames as u64;
+
+        let buf_info = vk::BufferCreateInfo::default()
+            .size(total_size)
+            .usage(
+                vk::BufferUsageFlags::UNIFORM_BUFFER
+                    | vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::INDIRECT_BUFFER,
+            )
+            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+        let buffer = unsafe { dev.device.create_buffer(&buf_info, None) }
+            .map_err(|e| RenderError::Vulkan("vkCreateBuffer(per_frame_arena)", e))?;
+
+        let req = unsafe { dev.device.get_buffer_memory_requirements(buffer) };
+        let mem_type = dev.find_memory_type(
+            req.memory_type_bits,
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            vk::MemoryPropertyFlags::DEVICE_LOCAL,
+        )?;
+        let memory = unsafe {
+            dev.device.allocate_memory(
+                &vk::MemoryAllocateInfo::default()
+                    .allocation_size(req.size)
+                    .memory_type_index(mem_type),
+                None,
+            )
+        }
+        .map_err(|e| RenderError::Vulkan("vkAllocateMemory(per_frame_arena)", e))?;
+        unsafe { dev.device.bind_buffer_memory(buffer, memory, 0) }
+            .map_err(|e| RenderError::Vulkan("vkBindBufferMemory(per_frame_arena)", e))?;
+
+        let raw_ptr = unsafe {
+            dev.device
+                .map_memory(memory, 0, total_size, vk::MemoryMapFlags::empty())
+        }
+        .map_err(|e| RenderError::Vulkan("vkMapMemory(per_frame_arena)", e))?;
+        let mapped_ptr = NonNull::new(raw_ptr as *mut u8)
+            .ok_or_else(|| RenderError::InvalidConfig("vkMapMemory(per_frame_arena) null".into()))?;
+
+        Ok(Self {
+            buffer,
+            memory,
+            mapped_ptr,
+            frames_in_flight: frames,
+            slot_stride,
+            ubo_size,
+            origins_rel_offset,
+            origins_size,
+            indirect_rel_offset,
+            indirect_size,
+        })
+    }
+
+    #[inline]
+    pub fn ubo_offset(&self, frame_index: usize) -> u64 {
+        (frame_index % self.frames_in_flight) as u64 * self.slot_stride
+    }
+
+    #[inline]
+    pub fn origins_offset(&self, frame_index: usize) -> u64 {
+        self.ubo_offset(frame_index) + self.origins_rel_offset
+    }
+
+    #[inline]
+    pub fn indirect_offset(&self, frame_index: usize) -> u64 {
+        self.ubo_offset(frame_index) + self.indirect_rel_offset
+    }
+
+    #[inline]
+    pub fn write_ubo<T: bytemuck::Pod>(&self, frame_index: usize, value: &T) {
+        let bytes = bytemuck::bytes_of(value);
+        debug_assert!(bytes.len() as u64 <= self.ubo_size);
+        let off = self.ubo_offset(frame_index) as usize;
+        unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped_ptr.as_ptr().add(off), bytes.len());
+        }
+    }
+
+    #[inline]
+    pub fn origins_slice_mut(&self, frame_index: usize) -> &mut [[f32; 4]] {
+        let off = self.origins_offset(frame_index) as usize;
+        unsafe {
+            std::slice::from_raw_parts_mut(
+                self.mapped_ptr.as_ptr().add(off) as *mut [f32; 4],
+                Self::MAX_CHUNK_INSTANCES,
+            )
+        }
+    }
+
+    #[inline]
+    pub fn indirect_slice_mut(&self, frame_index: usize) -> &mut [vk::DrawIndexedIndirectCommand] {
+        let off = self.indirect_offset(frame_index) as usize;
+        unsafe {
+            std::slice::from_raw_parts_mut(
+                self.mapped_ptr.as_ptr().add(off) as *mut vk::DrawIndexedIndirectCommand,
+                Self::MAX_CHUNK_INSTANCES,
+            )
+        }
+    }
+
+    pub unsafe fn destroy(&mut self, device: &ash::Device) {
+        device.unmap_memory(self.memory);
+        device.destroy_buffer(self.buffer, None);
+        device.free_memory(self.memory, None);
+    }
 }

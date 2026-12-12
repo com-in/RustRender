@@ -65,9 +65,12 @@ pub struct MobileGpuProfile {
     pub chunk_arena_slab_bytes: usize,
     pub max_memory_allocation_count: u32,
     pub min_ubo_alignment: u64,
+    pub min_ssbo_alignment: u64,
     pub max_push_constants_size: u32,
     pub max_anisotropy: f32,
     pub supports_sampler_anisotropy: bool,
+    pub supports_multi_draw_indirect: bool,
+    pub supports_draw_indirect_first_instance: bool,
 }
 
 impl MobileGpuProfile {
@@ -120,9 +123,12 @@ impl MobileGpuProfile {
             chunk_arena_slab_bytes,
             max_memory_allocation_count: props.limits.max_memory_allocation_count,
             min_ubo_alignment: props.limits.min_uniform_buffer_offset_alignment.max(256),
+            min_ssbo_alignment: props.limits.min_storage_buffer_offset_alignment.max(256),
             max_push_constants_size: props.limits.max_push_constants_size,
             max_anisotropy,
             supports_sampler_anisotropy: features.sampler_anisotropy == vk::TRUE,
+            supports_multi_draw_indirect: features.multi_draw_indirect == vk::TRUE,
+            supports_draw_indirect_first_instance: features.draw_indirect_first_instance == vk::TRUE,
         }
     }
 }

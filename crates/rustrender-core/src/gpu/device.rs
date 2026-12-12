@@ -143,6 +143,12 @@ impl VkDeviceContext {
         if profile.supports_sampler_anisotropy {
             enabled_features.sampler_anisotropy = vk::TRUE;
         }
+        if profile.supports_multi_draw_indirect {
+            enabled_features.multi_draw_indirect = vk::TRUE;
+        }
+        if profile.supports_draw_indirect_first_instance {
+            enabled_features.draw_indirect_first_instance = vk::TRUE;
+        }
 
         let device_create_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_infos)

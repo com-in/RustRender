@@ -5,7 +5,7 @@ pub mod telemetry;
 
 use crate::gpu::device::VkDeviceContext;
 use crate::gpu::instance::VkInstanceContext;
-use crate::gpu::memory::StagingRingBuffer;
+use crate::gpu::memory::{PerFrameGpuArena, StagingRingBuffer};
 use crate::gpu::profile::MobileGpuProfile;
 use crate::gpu::surface::NativeWindowHandle;
 use crate::gpu::swapchain::SwapchainTarget;
@@ -18,7 +18,7 @@ use crate::scene::camera::{CameraState, FrameUniforms};
 use crate::scene::chunk::{ChunkManager, ChunkRenderLayer, ChunkSectionPos, ChunkVertex};
 use crate::scene::entity::{EntityRenderer, EntityVertex};
 use crate::scene::gui::{GuiRenderer, GuiScissor, GuiVertex};
-use crate::scene::mesher::{ChunkMesher, PaddedChunkSection};
+use crate::scene::mesher::{ChunkMesher, PaddedChunkSection, VoxelCell};
 use crate::scene::particle::{ParticleRenderer, ParticleVertex, SkyRenderer};
 use crate::telemetry::{FrameCounters, FrameTelemetry, TelemetrySnapshot};
 use ash::vk;
@@ -64,7 +64,7 @@ impl Default for RendererConfig {
     }
 }
 
-/// Complete mobile-optimized Vulkan renderer for Minecraft Java Edition.
+/// Extreme-performance mobile-first Vulkan renderer for Minecraft Java Edition.
 ///
 /// Field drop order is strictly ordered (child resources first, `dev` before `inst` last!)
 /// so `vkDestroyDevice` ALWAYS completes before `vkDestroyInstance`.
@@ -74,6 +74,7 @@ pub struct RustRenderer {
     target: SwapchainTarget,
     descriptors: DescriptorSystem,
     pipelines: RenderPipelines,
+    per_frame: PerFrameGpuArena,
     staging: StagingRingBuffer,
     sync: FrameSyncManager,
     textures: TextureRegistry,
@@ -112,32 +113,35 @@ impl RustRenderer {
         let frames_in_flight = dev.profile.max_frames_in_flight;
         let descriptors = DescriptorSystem::new(&dev, frames_in_flight)?;
         let pipelines = RenderPipelines::new(&dev, &descriptors, render_pass)?;
+        let per_frame = PerFrameGpuArena::new(&dev, frames_in_flight)?;
         let staging =
             StagingRingBuffer::new(&dev, dev.profile.staging_ring_bytes as u64, frames_in_flight)?;
         let sync = FrameSyncManager::new(&dev, frames_in_flight)?;
         let textures = TextureRegistry::new();
-        let chunks = ChunkManager::new(dev.profile.chunk_arena_slab_bytes);
+        let chunks = ChunkManager::new(&dev, dev.profile.chunk_arena_slab_bytes)?;
+        let sky = SkyRenderer::new(&dev)?;
 
         Ok(Self {
             config,
-            inst,
-            dev,
             render_pass,
             target,
             descriptors,
             pipelines,
+            per_frame,
             staging,
             sync,
             textures,
             camera: CameraState::default(),
             chunks,
             entities: EntityRenderer::new(),
-            sky: SkyRenderer::new(),
+            sky,
             particles: ParticleRenderer::new(),
             gui: GuiRenderer::new(),
             telemetry: FrameTelemetry::new(240),
             needs_resize: None,
             frame_active: false,
+            dev,
+            inst,
         })
     }
 
@@ -192,39 +196,98 @@ impl RustRenderer {
         pos: ChunkSectionPos,
         layer: ChunkRenderLayer,
         vertices: Vec<ChunkVertex>,
-        indices: Vec<u32>,
     ) {
-        self.chunks.queue_section_upload(pos, layer, vertices, indices);
+        self.chunks.queue_section_upload(pos, layer, vertices, [0; 6]);
     }
 
-    /// Runs the high-speed Rust greedy mesher on a 18x18x18 padded section and queues all layers for GPU upload.
-    pub fn mesh_and_upload_section(
+    pub fn upload_chunk_section_directional(
         &mut self,
         pos: ChunkSectionPos,
-        section: &PaddedChunkSection,
+        layer: ChunkRenderLayer,
+        vertices: Vec<ChunkVertex>,
+        face_quad_counts: [u32; 6],
+    ) {
+        self.chunks
+            .queue_section_upload(pos, layer, vertices, face_quad_counts);
+    }
+
+    /// Zero-copy bitwise Greedy + AO meshing on a borrowed 18x18x18 `VoxelCell` slice.
+    pub fn mesh_and_upload_slice(
+        &mut self,
+        pos: ChunkSectionPos,
+        cells: &[VoxelCell],
     ) -> (u32, u32) {
-        let meshed = ChunkMesher::mesh_section(section, self.config.enable_greedy_meshing);
+        let meshed = ChunkMesher::mesh_slice(cells, self.config.enable_greedy_meshing);
         let raw = meshed.raw_visible_faces;
         let merged = meshed.merged_quads;
         self.chunks.queue_section_upload(
             pos,
             ChunkRenderLayer::Solid,
             meshed.solid.vertices,
-            meshed.solid.indices,
+            meshed.solid.face_quad_counts,
         );
         self.chunks.queue_section_upload(
             pos,
             ChunkRenderLayer::Cutout,
             meshed.cutout.vertices,
-            meshed.cutout.indices,
+            meshed.cutout.face_quad_counts,
         );
         self.chunks.queue_section_upload(
             pos,
             ChunkRenderLayer::Translucent,
             meshed.translucent.vertices,
-            meshed.translucent.indices,
+            meshed.translucent.face_quad_counts,
         );
         (raw, merged)
+    }
+
+    pub fn mesh_and_upload_section(
+        &mut self,
+        pos: ChunkSectionPos,
+        section: &PaddedChunkSection,
+    ) -> (u32, u32) {
+        self.mesh_and_upload_slice(pos, &section.cells)
+    }
+
+    /// Parallel 4-thread Rayon batch meshing directly from borrowed JNI slices (zero `.to_vec()` copy!).
+    pub fn mesh_and_upload_batch_slices(
+        &mut self,
+        positions: &[ChunkSectionPos],
+        slices: &[&[VoxelCell]],
+    ) -> (u64, u64) {
+        let results =
+            ChunkMesher::mesh_raw_slices_parallel(slices, self.config.enable_greedy_meshing);
+        let mut total_raw = 0u64;
+        let mut total_merged = 0u64;
+        for (&pos, meshed) in positions.iter().zip(results.into_iter()) {
+            total_raw += meshed.raw_visible_faces as u64;
+            total_merged += meshed.merged_quads as u64;
+            if !meshed.solid.vertices.is_empty() {
+                self.chunks.queue_section_upload(
+                    pos,
+                    ChunkRenderLayer::Solid,
+                    meshed.solid.vertices,
+                    meshed.solid.face_quad_counts,
+                );
+            }
+            if !meshed.cutout.vertices.is_empty() {
+                self.chunks.queue_section_upload(
+                    pos,
+                    ChunkRenderLayer::Cutout,
+                    meshed.cutout.vertices,
+                    meshed.cutout.face_quad_counts,
+                );
+            }
+            if !meshed.translucent.vertices.is_empty() {
+                self.chunks.queue_section_upload(
+                    pos,
+                    ChunkRenderLayer::Translucent,
+                    meshed.translucent.vertices,
+                    meshed.translucent.face_quad_counts,
+                );
+            }
+        }
+        (total_raw, total_merged)
     }
 
     pub fn remove_chunk_section(&mut self, pos: ChunkSectionPos) {
@@ -268,13 +331,10 @@ impl RustRenderer {
         self.frame_active = true;
     }
 
-    /// Executes the entire single-submit Vulkan frame:
-    /// 1. Wait on in-flight fence & reset transient pools/staging slice
-    /// 2. Acquire swapchain image (or headless image 0)
-    /// 3. Flush async texture & chunk GPU arena uploads (with single barrier)
-    /// 4. Begin TBDR RenderPass (color CLEAR/STORE, depth CLEAR/DONT_CARE)
-    /// 5. Draw Chunk Solid -> Chunk Cutout -> Sky Dome (Early-Z!) -> Entities -> Chunk Translucent -> Particles -> 2D GUI/HUD
-    /// 6. Submit once & present!
+    /// Executes the single-submit GPU-driven Vulkan frame:
+    /// - ZERO per-frame `vkUpdateDescriptorSets` on steady-state frames
+    /// - 1 single `vkCmdDrawIndexedIndirect` per chunk slab (replaces 300+ draw calls + 300+ push constants)
+    /// - Static SharedQuadIndexBuffer & static SkyDome buffer (zero per-frame sky/index staging)
     pub fn end_frame_and_present(&mut self) -> Result<TelemetrySnapshot, RenderError> {
         if !self.frame_active {
             self.begin_frame();
@@ -290,7 +350,6 @@ impl RustRenderer {
         let image_avail = slot.image_available;
         let render_done = slot.render_finished;
 
-        // 1. Wait for previous use of this frame slot
         unsafe {
             self.dev
                 .device
@@ -298,7 +357,6 @@ impl RustRenderer {
                 .map_err(|e| RenderError::Vulkan("vkWaitForFences", e))?;
         }
 
-        // Acquire swapchain image if windowed
         let image_index = if self.target.is_headless {
             0u32
         } else {
@@ -328,7 +386,6 @@ impl RustRenderer {
             }
         };
 
-        // Reset fence & per-frame pools ONLY after image acquire succeeds
         unsafe {
             self.dev
                 .device
@@ -344,7 +401,6 @@ impl RustRenderer {
             .reset_frame_pool(&self.dev.device, frame_idx)?;
         self.staging.reset_frame(frame_idx);
 
-        // Begin command buffer recording
         let begin_info = vk::CommandBufferBeginInfo::default()
             .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
         unsafe {
@@ -354,59 +410,56 @@ impl RustRenderer {
                 .map_err(|e| RenderError::Vulkan("vkBeginCommandBuffer", e))?;
         }
 
-        // Flush texture & chunk uploads BEFORE render pass
+        // Flush texture & chunk uploads BEFORE RenderPass
         self.textures
             .flush_uploads(&self.dev, cmd, &mut self.staging, frame_idx)?;
         self.chunks
             .flush_uploads(&self.dev, cmd, &mut self.staging, frame_idx)?;
 
-        // Upload FrameUniforms to staging ring
+        // Write FrameUniforms directly into persistent mapped PerFrameGpuArena (zero staging churn!)
         let pre_rot = self.target.pre_rotation_matrix();
         let (uniforms, frustum) = self.camera.build_uniforms(pre_rot);
-        let ubo_slice = self.staging.write_slice(
-            frame_idx,
-            &[uniforms],
-            self.dev.profile.min_ubo_alignment,
-        )?;
+        self.per_frame.write_ubo(frame_idx, &uniforms);
         let ubo_size = std::mem::size_of::<FrameUniforms>() as u64;
 
-        // Allocate shared descriptor sets for this frame
+        // Cached persistent descriptor sets (ZERO vkUpdateDescriptorSets on steady-state frames!)
         let block_atlas_view = self.textures.view_or_default(self.textures.active_block_atlas);
         let lightmap_view = self.textures.view_or_default(self.textures.active_lightmap);
         let particle_atlas_view = self
             .textures
             .view_or_default(self.textures.active_particle_atlas);
 
-        let chunk_set = self.descriptors.allocate_world_set(
+        let chunk_set = self.descriptors.get_or_update_chunk_set(
             &self.dev.device,
             frame_idx,
-            ubo_slice.buffer,
-            ubo_slice.offset,
+            &self.per_frame,
             ubo_size,
             block_atlas_view,
             lightmap_view,
-        )?;
-        let particle_set = self.descriptors.allocate_world_set(
+        );
+        let sky_set = self.descriptors.get_or_update_sky_set(
             &self.dev.device,
             frame_idx,
-            ubo_slice.buffer,
-            ubo_slice.offset,
+            &self.per_frame,
+            ubo_size,
+        );
+        let particle_set = self.descriptors.get_or_update_particle_set(
+            &self.dev.device,
+            frame_idx,
+            &self.per_frame,
             ubo_size,
             particle_atlas_view,
             lightmap_view,
-        )?;
-        let sky_set = self.descriptors.allocate_sky_set(
-            &self.dev.device,
+        );
+
+        // Frustum cull dense SoA chunks & build GPU Indirect + SSBO origins buffer directly in mapped RAM!
+        let mut chunk_stats = self.chunks.prepare_indirect(
+            self.camera.world_pos,
+            &frustum,
+            &self.per_frame,
             frame_idx,
-            ubo_slice.buffer,
-            ubo_slice.offset,
-            ubo_size,
-        )?;
+        );
 
-        // Frustum cull & sort chunks on CPU
-        let mut chunk_stats = self.chunks.prepare_visible(self.camera.world_pos, &frustum);
-
-        // Begin main TBDR RenderPass
         let clear_values = [
             vk::ClearValue {
                 color: vk::ClearColorValue {
@@ -451,37 +504,36 @@ impl RustRenderer {
             self.dev.device.cmd_set_scissor(cmd, 0, &[scissor]);
         }
 
-        // Pass 1: Opaque terrain (front-to-back Early-Z)
-        self.chunks.record_layer(
-            &self.dev.device,
+        // Bind global SharedQuadIndexBuffer ONCE for opaque + cutout chunks!
+        self.chunks.bind_shared_index_buffer(&self.dev.device, cmd);
+
+        // Pass 1: Opaque terrain (1 single vkCmdDrawIndexedIndirect per slab, front-to-back Early-Z!)
+        self.chunks.record_layer_indirect(
+            &self.dev,
             cmd,
             &self.pipelines,
             chunk_set,
-            self.camera.world_pos,
+            &self.per_frame,
+            frame_idx,
             ChunkRenderLayer::Solid,
             &mut chunk_stats,
         );
 
-        // Pass 2: Cutout terrain (foliage/leaves/grass)
-        self.chunks.record_layer(
-            &self.dev.device,
+        // Pass 2: Cutout terrain (1 single vkCmdDrawIndexedIndirect per slab!)
+        self.chunks.record_layer_indirect(
+            &self.dev,
             cmd,
             &self.pipelines,
             chunk_set,
-            self.camera.world_pos,
+            &self.per_frame,
+            frame_idx,
             ChunkRenderLayer::Cutout,
             &mut chunk_stats,
         );
 
-        // Pass 3: Sky dome at far depth (Early-Z skips every pixel covered by terrain!)
-        self.sky.record(
-            &self.dev.device,
-            cmd,
-            &self.pipelines,
-            sky_set,
-            &mut self.staging,
-            frame_idx,
-        )?;
+        // Pass 3: Static Sky Dome at far depth (Early-Z rejects pixels behind terrain, zero per-frame staging!)
+        self.sky
+            .record(&self.dev.device, cmd, &self.pipelines, sky_set);
 
         // Pass 4: Entities & BlockEntities
         let (entity_draws, entity_verts) = self.entities.record(
@@ -492,18 +544,20 @@ impl RustRenderer {
             &self.textures,
             &mut self.staging,
             frame_idx,
-            ubo_slice.buffer,
-            ubo_slice.offset,
+            self.per_frame.buffer,
+            self.per_frame.ubo_offset(frame_idx),
             ubo_size,
         )?;
 
-        // Pass 5: Translucent chunks (water/stained glass, back-to-front)
-        self.chunks.record_layer(
-            &self.dev.device,
+        // Pass 5: Translucent chunks (re-bind SharedQuadIndexBuffer after sky/entities)
+        self.chunks.bind_shared_index_buffer(&self.dev.device, cmd);
+        self.chunks.record_layer_indirect(
+            &self.dev,
             cmd,
             &self.pipelines,
             chunk_set,
-            self.camera.world_pos,
+            &self.per_frame,
+            frame_idx,
             ChunkRenderLayer::Translucent,
             &mut chunk_stats,
         );
@@ -539,7 +593,7 @@ impl RustRenderer {
                 .map_err(|e| RenderError::Vulkan("vkEndCommandBuffer", e))?;
         }
 
-        // Single queue submit per frame (optimal for Adreno & Mali command submission latency!)
+        // Single queue submit per frame
         let cmds = [cmd];
         if self.target.is_headless {
             let submit = vk::SubmitInfo::default().command_buffers(&cmds);
@@ -604,13 +658,12 @@ impl RustRenderer {
             staging_bytes_uploaded: self.staging.bytes_written_this_frame(),
             device_memory_allocated_bytes: alloc_bytes + self.staging.total_size(),
             device_memory_used_bytes: used_bytes,
-            vk_allocation_count: slabs + 2, // slabs + staging + depth
+            vk_allocation_count: slabs + 3,
         };
         self.telemetry.end_frame(counters);
         Ok(self.telemetry.snapshot())
     }
 
-    /// Waits for GPU idle and reads back the headless color framebuffer (RGBA8) for automated rendering verification.
     pub fn readback_headless_rgba(&self) -> Result<Vec<u8>, RenderError> {
         if !self.target.is_headless {
             return Err(RenderError::InvalidConfig(
@@ -628,7 +681,6 @@ impl RustRenderer {
         let h = self.target.extent.height;
         let byte_size = (w as u64) * (h as u64) * 4;
 
-        // Allocate temporary host-visible readback buffer
         let buf_info = vk::BufferCreateInfo::default()
             .size(byte_size)
             .usage(vk::BufferUsageFlags::TRANSFER_DST)
@@ -734,10 +786,12 @@ impl Drop for RustRenderer {
     fn drop(&mut self) {
         unsafe {
             let _ = self.dev.device.device_wait_idle();
+            self.sky.destroy(&self.dev.device);
             self.chunks.destroy(&self.dev.device);
             self.textures.destroy(&self.dev.device);
             self.sync.destroy(&self.dev.device);
             self.staging.destroy(&self.dev.device);
+            self.per_frame.destroy(&self.dev.device);
             self.pipelines.destroy(&self.dev.device);
             self.descriptors.destroy(&self.dev.device);
             self.target.destroy(&self.dev.device);
@@ -752,8 +806,8 @@ mod tests {
     use crate::scene::mesher::VoxelCell;
 
     #[test]
-    fn test_chunk_vertex_compact_20_bytes() {
-        assert_eq!(std::mem::size_of::<ChunkVertex>(), 20);
+    fn test_chunk_vertex_compact_12_bytes() {
+        assert_eq!(std::mem::size_of::<ChunkVertex>(), 12);
         assert_eq!(std::mem::size_of::<EntityVertex>(), 32);
         assert_eq!(std::mem::size_of::<ParticleVertex>(), 28);
         assert_eq!(std::mem::size_of::<GuiVertex>(), 24);
@@ -776,16 +830,19 @@ mod tests {
         // Greedy merges each flat face into 1 quad -> 6 total quads! (98.9% reduction!)
         assert_eq!(greedy.merged_quads, 6);
         assert_eq!(greedy.solid.vertices.len(), 24);
-        assert_eq!(greedy.solid.indices.len(), 36);
     }
 
     #[test]
     fn test_frustum_aabb_culling() {
         let cam = CameraState::default();
         let (_, frustum) = cam.build_uniforms(glam::Mat4::IDENTITY);
-        // Directly in front of camera (-Z)
-        assert!(frustum.intersects_aabb(glam::Vec3::new(-8.0, -8.0, -40.0), glam::Vec3::new(8.0, 8.0, -24.0)));
-        // Directly behind camera (+Z)
-        assert!(!frustum.intersects_aabb(glam::Vec3::new(-8.0, -8.0, 20.0), glam::Vec3::new(8.0, 8.0, 36.0)));
+        assert!(frustum.intersects_aabb(
+            glam::Vec3::new(-8.0, -8.0, -40.0),
+            glam::Vec3::new(8.0, 8.0, -24.0)
+        ));
+        assert!(!frustum.intersects_aabb(
+            glam::Vec3::new(-8.0, -8.0, 20.0),
+            glam::Vec3::new(8.0, 8.0, 36.0)
+        ));
     }
 }

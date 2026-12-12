@@ -1,4 +1,5 @@
-use crate::gpu::memory::StagingRingBuffer;
+use crate::gpu::device::VkDeviceContext;
+use crate::gpu::memory::{StagingRingBuffer, StaticGpuBuffer};
 use crate::pipeline::pipelines::RenderPipelines;
 use crate::RenderError;
 use ash::vk;
@@ -80,14 +81,16 @@ impl SkyVertex {
     }
 }
 
-/// Renders procedural/skybox sphere at far depth (drawn AFTER opaque terrain so Early-Z skips occluded sky pixels!).
+/// Renders procedural/skybox sphere at far depth using a STATIC GPU buffer uploaded once at init
+/// (ZERO per-frame staging writes + Early-Z skips every pixel covered by terrain!).
 pub struct SkyRenderer {
-    dome_vertices: Vec<SkyVertex>,
-    dome_indices: Vec<u32>,
+    vb: StaticGpuBuffer,
+    ib: StaticGpuBuffer,
+    index_count: u32,
 }
 
 impl SkyRenderer {
-    pub fn new() -> Self {
+    pub fn new(dev: &VkDeviceContext) -> Result<Self, RenderError> {
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
         let rings = 8u32;
@@ -117,10 +120,14 @@ impl SkyRenderer {
             }
         }
 
-        Self {
-            dome_vertices: vertices,
-            dome_indices: indices,
-        }
+        let vb = StaticGpuBuffer::from_slice(dev, vk::BufferUsageFlags::VERTEX_BUFFER, &vertices)?;
+        let ib = StaticGpuBuffer::from_slice(dev, vk::BufferUsageFlags::INDEX_BUFFER, &indices)?;
+
+        Ok(Self {
+            vb,
+            ib,
+            index_count: indices.len() as u32,
+        })
     }
 
     pub fn record(
@@ -129,12 +136,7 @@ impl SkyRenderer {
         cmd: vk::CommandBuffer,
         pipelines: &RenderPipelines,
         sky_descriptor_set: vk::DescriptorSet,
-        staging: &mut StagingRingBuffer,
-        frame_index: usize,
-    ) -> Result<(), RenderError> {
-        let vb = staging.write_slice(frame_index, &self.dome_vertices, 16)?;
-        let ib = staging.write_slice(frame_index, &self.dome_indices, 16)?;
-
+    ) {
         unsafe {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipelines.sky_pipeline);
             device.cmd_bind_descriptor_sets(
@@ -145,11 +147,15 @@ impl SkyRenderer {
                 &[sky_descriptor_set],
                 &[],
             );
-            device.cmd_bind_vertex_buffers(cmd, 0, &[vb.buffer], &[vb.offset]);
-            device.cmd_bind_index_buffer(cmd, ib.buffer, ib.offset, vk::IndexType::UINT32);
-            device.cmd_draw_indexed(cmd, self.dome_indices.len() as u32, 1, 0, 0, 0);
+            device.cmd_bind_vertex_buffers(cmd, 0, &[self.vb.buffer], &[0]);
+            device.cmd_bind_index_buffer(cmd, self.ib.buffer, 0, vk::IndexType::UINT32);
+            device.cmd_draw_indexed(cmd, self.index_count, 1, 0, 0, 0);
         }
-        Ok(())
+    }
+
+    pub unsafe fn destroy(&mut self, device: &ash::Device) {
+        self.ib.destroy(device);
+        self.vb.destroy(device);
     }
 }
 
