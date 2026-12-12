@@ -1,0 +1,17 @@
+[package]
+name = "rustrender-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core mobile-optimized Vulkan rendering engine for RustRender (Adreno/Mali TBDR, chunk meshing, entity/particle/sky/GUI pipelines)"
+
+[dependencies]
+ash.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+log.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+
+[build-dependencies]
+naga.workspace = true

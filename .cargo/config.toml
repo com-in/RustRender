@@ -1,0 +1,24 @@
+[build]
+# Hard limit on parallel rustc / build-script jobs so the host machine stays responsive.
+jobs = 4
+
+[env]
+CARGO_BUILD_JOBS = "4"
+RAYON_NUM_THREADS = "4"
+
+[profile.dev]
+# Keep codegen units modest to cap peak memory and CPU bursts.
+codegen-units = 4
+debug = 1
+
+[profile.release]
+codegen-units = 2
+lto = "thin"
+opt-level = 3
+strip = "symbols"
+
+# Android ARM64 (Adreno / Mali / PojavLauncher) cross-compilation target.
+# Set ANDROID_NDK_HOME and run ./build-android.ps1 to build librustrender_jni.so.
+[target.aarch64-linux-android]
+ar = "llvm-ar"
+rustflags = ["-C", "target-feature=+neon"]

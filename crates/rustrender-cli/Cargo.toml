@@ -1,0 +1,12 @@
+[package]
+name = "rustrender-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Headless Vulkan verification harness & CPU/GPU performance benchmark suite for RustRender"
+
+[dependencies]
+rustrender-core = { path = "../rustrender-core" }
+glam.workspace = true
+log.workspace = true
+env_logger.workspace = true

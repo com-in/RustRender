@@ -1,0 +1,48 @@
+name: Build RustRender (Android ARM64 + Fabric 1.21.1)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-and-mod:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust + Android ARM64 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Build librustrender_jni.so (Android ARM64, 4 threads)
+        env:
+          CARGO_BUILD_JOBS: "4"
+        run: |
+          NDK_BIN="${ANDROID_NDK_LATEST_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${NDK_BIN}/aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="${NDK_BIN}/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="${NDK_BIN}/llvm-ar"
+          cargo build -p rustrender-jni --release --target aarch64-linux-android -j 4
+          ls -lh target/aarch64-linux-android/release/librustrender_jni.so
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build Fabric 1.21.1 Mod JAR (with Android ARM64 .so bundled)
+        working-directory: fabric-mod
+        run: |
+          gradle build --max-workers=4 --no-daemon
+
+      - name: Upload Android ARM64 .so & Fabric 1.21.1 Mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustrender-android-arm64-fabric-1.21.1
+          path: |
+            target/aarch64-linux-android/release/librustrender_jni.so
+            fabric-mod/build/libs/rustrender-fabric-1.21.1-*.jar

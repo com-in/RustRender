@@ -1,0 +1,28 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Gradle & Fabric Loom build outputs
+fabric-mod/.gradle/
+fabric-mod/build/
+fabric-mod/run/
+
+# Local test/benchmark run directories & outputs
+bench-run/
+bench-harness/out/
+*.bin
+*.ppm
+*.log
+
+# Packaged release bundles
+*.zip
+*.jar
+*.dll
+*.so
+
+# IDE & OS metadata
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

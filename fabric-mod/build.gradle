@@ -1,0 +1,62 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    if (file("D:/PCL2/.minecraft/libraries").exists()) {
+        maven {
+            name = "LocalMinecraftLibraries"
+            url = uri("file:///D:/PCL2/.minecraft/libraries")
+        }
+    }
+    maven {
+        name = "AliyunPublic"
+        url = uri("https://maven.aliyun.com/repository/public")
+    }
+    mavenCentral()
+}
+
+loom {
+    clientOnlyMinecraftJar()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+
+// Bundle prebuilt Rust native libraries (Android ARM64, Windows x64, Linux x64) if present.
+tasks.named('processResources', ProcessResources) {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+    from("../target/release") {
+        include "rustrender_jni.dll", "librustrender_jni.so"
+        into "natives/desktop"
+    }
+    from("../target/aarch64-linux-android/release") {
+        include "librustrender_jni.so"
+        into "natives/android-arm64"
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+    it.options.encoding = "UTF-8"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+    withSourcesJar()
+}

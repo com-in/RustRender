@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rustrender-core",
+    "crates/rustrender-jni",
+    "crates/rustrender-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+ash = { version = "0.38", default-features = false, features = ["loaded", "debug"] }
+bytemuck = { version = "1.19", features = ["derive"] }
+glam = { version = "0.29", features = ["bytemuck"] }
+log = "0.4"
+parking_lot = "0.12"
+thiserror = "2.0"
+rayon = "1.10"
+naga = { version = "23", features = ["wgsl-in", "spv-out"] }
+jni = "0.21"
+env_logger = "0.11"
