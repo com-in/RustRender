@@ -1,6 +1,7 @@
 package com.rustrender.render;
 
 import com.rustrender.RustRenderMod;
+import com.rustrender.config.RustRenderConfig;
 import com.rustrender.nativebridge.NativeRenderer;
 import com.rustrender.nativebridge.NativeWindowBridge;
 import java.nio.ByteBuffer;
@@ -100,10 +101,30 @@ public final class RustRenderBackend {
 
         if (nativeHandle != 0L) {
             gpuInfoJson = NativeRenderer.nativeGetGpuInfo(nativeHandle);
+            applyConfig(RustRenderMod.config());
             RustRenderMod.LOGGER.info("[RustRender] Vulkan backend initialized: {}", gpuInfoJson);
         } else {
             RustRenderMod.LOGGER.error("[RustRender] Native Vulkan init returned 0; staying on vanilla GL.");
         }
+    }
+
+    public void applyConfig(RustRenderConfig cfg) {
+        if (nativeHandle == 0L || cfg == null) {
+            return;
+        }
+        NativeRenderer.nativeSetGreedyMeshing(nativeHandle, cfg.greedyMeshing);
+        NativeRenderer.nativeSetShaderConfig(
+                nativeHandle,
+                cfg.shadersEnabled,
+                cfg.shadowsEnabled,
+                cfg.shadowResolution,
+                cfg.shadowStrength,
+                cfg.shadowDistance,
+                cfg.waterWaveAmp,
+                cfg.foliageWaveAmp,
+                cfg.exposure,
+                cfg.saturation,
+                cfg.acesTonemap);
     }
 
     public void onResize(int width, int height) {

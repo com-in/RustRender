@@ -112,4 +112,20 @@ public final class NativeRenderer {
     public static native void nativePushGuiScissor(long handle, int x, int y, int width, int height);
 
     public static native void nativePopGuiScissor(long handle);
+
+    // --- Native Built-in Shaders & Runtime Options ---
+    public static native void nativeSetShaderConfig(
+            long handle,
+            boolean enabled,
+            boolean shadowsEnabled,
+            int shadowResolution,
+            float shadowStrength,
+            float shadowDistance,
+            float waterWaveAmp,
+            float foliageWaveAmp,
+            float exposure,
+            float saturation,
+            boolean acesTonemap);
+
+    public static native void nativeSetGreedyMeshing(long handle, boolean enabled);
 }

@@ -1,8 +1,9 @@
 use crate::with_renderer;
 use glam::{DVec3, Mat4};
 use jni::objects::JClass;
-use jni::sys::{jdouble, jfloat, jint, jlong};
+use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, JNI_FALSE};
 use jni::JNIEnv;
+use rustrender_core::scene::camera::ShaderConfig;
 use rustrender_core::scene::entity::EntityVertex;
 use rustrender_core::scene::gui::{GuiScissor, GuiVertex};
 use rustrender_core::scene::particle::ParticleVertex;
@@ -213,5 +214,54 @@ pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativePop
 ) {
     with_renderer(handle, |r| {
         r.pop_gui_scissor();
+    });
+}
+
+/// Live-updates the native built-in Vulkan shader pipeline (Shadows, PBR Water, Waving Foliage, ACES)
+/// directly from the Sodium-style Video Settings UI with zero game restart!
+#[no_mangle]
+pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeSetShaderConfig(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    enabled: jboolean,
+    shadows_enabled: jboolean,
+    shadow_resolution: jint,
+    shadow_strength: jfloat,
+    shadow_distance: jfloat,
+    water_wave_amp: jfloat,
+    foliage_wave_amp: jfloat,
+    exposure: jfloat,
+    saturation: jfloat,
+    aces_tonemap: jboolean,
+) {
+    let cfg = ShaderConfig {
+        enabled: enabled != JNI_FALSE,
+        shadows_enabled: shadows_enabled != JNI_FALSE,
+        shadow_resolution: shadow_resolution.clamp(256, 4096) as u32,
+        shadow_strength: shadow_strength.clamp(0.0, 1.0),
+        shadow_distance: shadow_distance.clamp(32.0, 192.0),
+        water_wave_amp: water_wave_amp.clamp(0.0, 2.0),
+        foliage_wave_amp: foliage_wave_amp.clamp(0.0, 2.0),
+        exposure: exposure.clamp(0.3, 3.0),
+        saturation: saturation.clamp(0.0, 2.5),
+        aces_tonemap: aces_tonemap != JNI_FALSE,
+    };
+    with_renderer(handle, |r| {
+        if let Err(e) = r.set_shader_config(cfg) {
+            log::error!("Failed to apply shader config: {e}");
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeSetGreedyMeshing(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    enabled: jboolean,
+) {
+    with_renderer(handle, |r| {
+        r.set_greedy_meshing(enabled != JNI_FALSE);
     });
 }

@@ -103,6 +103,7 @@ fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
     let pc_stress = std::env::args().any(|a| a == "--pc-stress");
+    let enable_shaders = std::env::args().any(|a| a == "--shaders");
     let (width, height, grid_xz, grid_y, entity_count, particle_count) = if pc_stress {
         (1920u32, 1080u32, 24i32, 3i32, 256usize, 1024u32)
     } else {
@@ -130,6 +131,18 @@ fn main() {
         },
     )
     .expect("Failed to initialize RustRenderer Vulkan backend");
+
+    if enable_shaders {
+        let preset = if pc_stress { 3 } else { 2 };
+        let sc = rustrender_core::scene::camera::ShaderConfig::from_preset(preset);
+        renderer
+            .set_shader_config(sc)
+            .expect("Failed to enable native built-in shaders");
+        println!(
+            "[SHADERS] Native Built-in Shaders ENABLED (preset={}, shadow={}x{}, PCF + PBR Water + Waving Foliage + ACES)",
+            preset, sc.shadow_resolution, sc.shadow_resolution
+        );
+    }
 
     let prof = renderer.gpu_profile().clone();
     println!(

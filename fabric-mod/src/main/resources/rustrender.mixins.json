@@ -2,6 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.rustrender.mixin",
+  "plugin": "com.rustrender.mixin.RustRenderMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "WindowMixin",
@@ -10,7 +11,8 @@
     "SectionBuilderMixin",
     "TextureManagerMixin",
     "DrawContextMixin",
-    "InGameHudMixin"
+    "InGameHudMixin",
+    "VideoOptionsTakeoverMixin"
   ],
   "injectors": {
     "defaultRequire": 1

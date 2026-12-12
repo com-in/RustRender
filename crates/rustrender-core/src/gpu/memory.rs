@@ -597,7 +597,7 @@ impl PerFrameGpuArena {
             .max(dev.profile.min_ssbo_alignment)
             .max(256);
 
-        let ubo_size = 256u64;
+        let ubo_size = 512u64;
         let origins_rel_offset = align_up(ubo_size, align);
         let origins_size = (max_chunk_instances * 16) as u64;
         let indirect_rel_offset = align_up(origins_rel_offset + origins_size, align);

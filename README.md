@@ -1,10 +1,28 @@
-# RustRender — Cross-Platform Rust + Vulkan Renderer for Minecraft Java Edition (Fabric 1.21.1)
+# RustRender — Cross-Platform Rust + Vulkan Renderer for Minecraft Java Edition (Fabric & NeoForge 1.21.1)
 
 > [!WARNING]
 > **声明 / Notice**：本项目为 **AI 生成的实验性项目（AI-Generated Experimental Project）**，用于探索 Rust + Vulkan 在 **PC（Windows / Linux，NVIDIA / AMD / Intel）** 与 **Android 移动端（ARM64 Adreno / Mali / PojavLauncher）** 双端优化 Minecraft Java Edition 渲染管线的架构原型，请勿直接用于生产或重要存档环境。  
 > 项目仓库：https://github.com/com-in/RustRender
 
-**RustRender** 是一个面向 **PC 桌面端与 Android 移动端双平台自适应优化** 的 Minecraft Java Edition 原生渲染后端，以 **Rust + Vulkan (`ash`)** 为核心，通过 **零拷贝 Java JNI + Fabric 1.21.1 Mixin** 接入原版游戏逻辑。
+**RustRender** 是一个面向 **PC 桌面端与 Android 移动端双平台自适应优化** 的 Minecraft Java Edition 1.21.1 原生渲染后端，以 **Rust + Vulkan (`ash`)** 为核心，通过 **零拷贝 Java JNI + Fabric / NeoForge 双加载器 Mixin** 接入原版游戏逻辑，同时支持 **Sodium / Embeddium 管线接管**、**Rust 原生内置光影（无需 Iris/Oculus）** 与 **Sodium 风格视频设置界面接管**。
+
+---
+
+## v0.4 核心新特性
+
+1. **Fabric & NeoForge 1.21.1 双模组加载器原生支持**
+   - `fabric-mod/` 与 `neoforge-mod/` 共享完全一致的 `com.rustrender.nativebridge.NativeRenderer` 零拷贝 JNI 契约与单份全平台原生动态库（Windows x64 `.dll` + Linux x64 `.so` + Android ARM64 `.so`）。
+2. **Sodium / Embeddium 0.6.x 兼容与渲染管线自动接管**
+   - 早期 Mixin 插件（`RustRenderMixinPlugin` / `RustRenderNeoForgeMixinPlugin`）在启动阶段自动探测 Sodium / Embeddium，跳过原版区块编译 Mixin 避免冲突，并通过 `SodiumCompat` 接管区块与视频管线。
+3. **Rust + Vulkan 原生内置光影（Built-in Shaders）**
+   - 直接运行在 Rust Vulkan 管线中，无需额外安装 Iris / Oculus：
+     - 独立 **Depth-Only MDI 太阳阴影贴图通道**（`512` / `1024` / `2048` / `4096` 分辨率，**4-Tap PCF 软阴影** + 昼夜太阳角联动）
+     - **PBR 动态水面**（程序化波纹法线、菲涅尔天空反射与太阳高光闪烁）
+     - **树叶/草丛风吹摇曳**（主通道与阴影通道顶点同步摆动）
+     - **ACES Filmic 电影级色调映射** + 大气色温光照
+     - 内置 5 档光影预设（关闭 / 移动端低配 / 均衡 / PC 高画质 / PC 极致），通过 JNI 实时热切换。
+4. **Sodium 风格视频设置界面完全接管**
+   - 拦截原版 `VideoOptionsScreen`/`VideoSettingsScreen` 以及 Sodium/Embeddium 的设置界面，替换为深色磨砂 4 标签页界面（**常规 General | 画质 Quality | 光影 Shaders | 性能 Performance**），右侧实时展示选项说明、性能影响与 Vulkan 遥测状态，支持 **应用 / 撤销 / 原版设置回退**，自动持久化至 `config/rustrender.json`。
 
 ---
 
@@ -79,9 +97,10 @@ rustrender-core (Pure Rust + Ash Vulkan 1.0/1.1 + Build-time Naga SPIR-V 1.0)
 | **顶点显存 / 带宽** | 25.24 MiB | 12.49 MiB | **7.50 MiB** | **-40.0%** | **-70.3%** |
 | **GPU 显存分配次数** | 1,166 次 | 4 次 | **5 次** | 仅 5 次 | **-99.6%** |
 
-> **PC 独显 `RTX 5070 Ti` 实测（v0.3 PC+Mobile 统一版）**：
-> - **720p 标准场景**（872 区块 + 64 实体合批为 1 Draw Call + 256 粒子 + 天空 + 2D HUD）：**`15,841.0 FPS`**（均帧 `0.063 ms`，1% Low **`6,770.5 FPS`**，P99 `0.148 ms`，全场景仅 **9 个 Draw Call**，较 v0.1 提升 **+207% / 3.07×**）。
-> - **1080p 24 视距高压力场景**（`--pc-stress`：1,907 区块 + 256 实体合批为 1 Draw Call + 1,024 粒子 @ 1920×1080）：**`9,083.9 FPS`**（均帧 `0.110 ms`，1% Low **`2,959.5 FPS`**，4 线程网格化 **`109,931 sections/s`**，顶点显存节省 **71.0%**，全场景仅 **9 个 Draw Call**、**5 次 `VkDeviceMemory` 分配**）。
+> **PC 独显 `RTX 5070 Ti` 实测（v0.4 统一版）**：
+> - **720p 标准场景（无光影）**（872 区块 + 64 实体合批为 1 Draw Call + 256 粒子 + 天空 + 2D HUD）：**`15,841.0 FPS`**（均帧 `0.063 ms`，1% Low **`6,770.5 FPS`**，P99 `0.148 ms`，全场景仅 **9 个 Draw Call**，较 v0.1 提升 **+207% / 3.07×**）。
+> - **1080p 24 视距高压力场景（无光影）**（`--pc-stress`：1,907 区块 + 256 实体 + 1,024 粒子 @ 1920×1080）：**`9,083.9 FPS`**（均帧 `0.110 ms`，1% Low **`2,959.5 FPS`**，4 线程网格化 **`109,931 sections/s`**，顶点显存节省 **71.0%**）。
+> - **1080p 24 视距 + 原生内置光影开启**（`--pc-stress --shaders`：2048×2048 4-Tap PCF 实时太阳阴影 + PBR 动态水面反射 + 摇曳树叶 + ACES Filmic 色调映射，1,907 区块 + 256 实体 + 1,024 粒子 @ 1920×1080）：**`5,774.4 FPS`**（均帧 **`0.173 ms`**，1% Low **`3,779.3 FPS`**，P99 **`0.265 ms`**，仅 **5 次 `VkDeviceMemory` 分配**）。
 3. **Device-Local Slab Arena 分配器 + 持久化映射 Staging Ring**
    - 将成百上千个区块网格打包进少量 16 MiB `VkDeviceMemory` Slab，总 `vkAllocateMemory` 次数维持在 **< 10 次**（远低于 Android 4096 上限），杜绝驱动分配停顿。
    - 每帧动态数据（实体、粒子、GUI、UBO、区块上传）全部走无锁持久化映射 Ring Buffer，**零每帧 `vkAllocateMemory` / `vkMapMemory`**。
@@ -99,10 +118,11 @@ rustrender-core (Pure Rust + Ash Vulkan 1.0/1.1 + Build-time Naga SPIR-V 1.0)
 ## 目录结构
 
 - `.cargo/config.toml` — 编译并发 4 线程硬限制与 Android ARM64 NEON 配置
-- `crates/rustrender-core` — Vulkan 渲染内核、WGSL->SPIR-V 1.0 编译、Greedy Mesher、7 条管线
-- `crates/rustrender-jni` — 面向 Fabric 1.21.1 / PojavLauncher 的零拷贝 JNI 动态库
-- `crates/rustrender-cli` — 真实 GPU 离屏渲染验证与性能基准测试套件
-- `fabric-mod` — 完整 Fabric 1.21.1 Gradle 模组工程（Java 21 + 7 个客户端 Mixin）
+- `crates/rustrender-core` — Vulkan 渲染内核、WGSL->SPIR-V 1.0 编译、Greedy Mesher、8 条管线（含 Depth-Only MDI 阴影与原生光影）
+- `crates/rustrender-jni` — 面向 Fabric / NeoForge 1.21.1 / PojavLauncher 的零拷贝 JNI 动态库
+- `crates/rustrender-cli` — 真实 GPU 离屏渲染验证与性能基准测试套件（支持 `--pc-stress` 与 `--shaders`）
+- `fabric-mod` — 完整 Fabric 1.21.1 Gradle 模组工程（Java 21、Sodium 接管、视频设置 UI、8 个客户端 Mixin）
+- `neoforge-mod` — 完整 NeoForge 1.21.1 ModDevGradle 模组工程（Java 21、Sodium/Embeddium 接管、视频设置 UI、6 个客户端 Mixin）
 - `build-android.ps1` — Android ARM64 (`aarch64-linux-android`) NDK 交叉编译脚本
 
 ---
@@ -138,10 +158,15 @@ cargo build -p rustrender-jni --release -j 4
 
 生成的 `target/aarch64-linux-android/release/librustrender_jni.so` 可由 `fabric-mod` 自动打包进 JAR 的 `natives/android-arm64/`，或直接放入 PojavLauncher 原生库目录。
 
-### 4. 构建 Fabric 1.21.1 模组 JAR（需 JDK 21）
+### 4. 构建 Fabric / NeoForge 1.21.1 模组 JAR（需 JDK 21）
 
 ```powershell
+# Fabric 1.21.1
 cd fabric-mod
+gradle build --max-workers=4
+
+# NeoForge 1.21.1
+cd ..\neoforge-mod
 gradle build --max-workers=4
 ```
 

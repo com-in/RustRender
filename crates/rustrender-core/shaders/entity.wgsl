@@ -4,12 +4,15 @@
 struct FrameUniforms {
     view_proj: mat4x4<f32>,
     sky_view_proj: mat4x4<f32>,
+    sun_view_proj: mat4x4<f32>,
     camera_pos: vec4<f32>,
     fog_color: vec4<f32>,
     fog_params: vec4<f32>,
     sun_dir: vec4<f32>,
     sky_zenith_color: vec4<f32>,
     sky_horizon_color: vec4<f32>,
+    shader_flags: vec4<f32>,
+    shader_tuning: vec4<f32>,
 };
 
 struct EntityPushConstants {

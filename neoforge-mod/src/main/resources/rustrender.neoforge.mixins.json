@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.rustrender.neoforge.mixin",
+  "plugin": "com.rustrender.neoforge.mixin.RustRenderNeoForgeMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "WindowMixin",
+    "GameRendererMixin",
+    "LevelRendererMixin",
+    "SectionCompilerMixin",
+    "GuiMixin",
+    "VideoOptionsTakeoverMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

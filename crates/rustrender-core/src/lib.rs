@@ -13,8 +13,9 @@ use crate::gpu::sync::FrameSyncManager;
 use crate::pipeline::descriptors::DescriptorSystem;
 use crate::pipeline::pipelines::RenderPipelines;
 use crate::pipeline::render_pass::create_main_render_pass;
+use crate::pipeline::shadow::ShadowMapTarget;
 use crate::pipeline::texture::TextureRegistry;
-use crate::scene::camera::{CameraState, FrameUniforms};
+use crate::scene::camera::{CameraState, FrameUniforms, ShaderConfig};
 use crate::scene::chunk::{ChunkManager, ChunkRenderLayer, ChunkSectionPos, ChunkVertex};
 use crate::scene::entity::{EntityRenderer, EntityVertex};
 use crate::scene::gui::{GuiRenderer, GuiScissor, GuiVertex};
@@ -72,6 +73,7 @@ pub struct RustRenderer {
     config: RendererConfig,
     render_pass: vk::RenderPass,
     target: SwapchainTarget,
+    shadow_target: ShadowMapTarget,
     descriptors: DescriptorSystem,
     pipelines: RenderPipelines,
     per_frame: PerFrameGpuArena,
@@ -111,8 +113,10 @@ impl RustRenderer {
         target.build_framebuffers(&dev.device, render_pass)?;
 
         let frames_in_flight = dev.profile.max_frames_in_flight;
+        let default_shadow_res = if dev.profile.is_tbdr { 512 } else { 1024 };
+        let shadow_target = ShadowMapTarget::new(&dev, default_shadow_res)?;
         let descriptors = DescriptorSystem::new(&dev, frames_in_flight)?;
-        let pipelines = RenderPipelines::new(&dev, &descriptors, render_pass)?;
+        let pipelines = RenderPipelines::new(&dev, &descriptors, render_pass, shadow_target.render_pass)?;
         let per_frame = PerFrameGpuArena::new(&dev, frames_in_flight)?;
         let staging =
             StagingRingBuffer::new(&dev, dev.profile.staging_ring_bytes as u64, frames_in_flight)?;
@@ -125,6 +129,7 @@ impl RustRenderer {
             config,
             render_pass,
             target,
+            shadow_target,
             descriptors,
             pipelines,
             per_frame,
@@ -169,6 +174,23 @@ impl RustRenderer {
         }
         self.target = SwapchainTarget::new(&self.inst, &self.dev, w, h, Some(self.render_pass))?;
         Ok(())
+    }
+
+    pub fn set_shader_config(&mut self, cfg: ShaderConfig) -> Result<(), RenderError> {
+        let target_res = cfg.shadow_resolution.clamp(256, 4096);
+        if cfg.enabled && cfg.shadows_enabled && target_res != self.shadow_target.resolution {
+            unsafe {
+                let _ = self.dev.device.device_wait_idle();
+                self.shadow_target.destroy(&self.dev.device);
+            }
+            self.shadow_target = ShadowMapTarget::new(&self.dev, target_res)?;
+        }
+        self.camera.shader_config = cfg;
+        Ok(())
+    }
+
+    pub fn set_greedy_meshing(&mut self, enabled: bool) {
+        self.config.enable_greedy_meshing = enabled;
     }
 
     pub fn upload_texture(&mut self, texture_id: u32, width: u32, height: u32, rgba8: Vec<u8>) {
@@ -418,7 +440,9 @@ impl RustRenderer {
 
         // Write FrameUniforms directly into persistent mapped PerFrameGpuArena (zero staging churn!)
         let pre_rot = self.target.pre_rotation_matrix();
-        let (uniforms, frustum) = self.camera.build_uniforms(pre_rot);
+        let (uniforms, frustum) = self
+            .camera
+            .build_uniforms(pre_rot, self.shadow_target.resolution);
         self.per_frame.write_ubo(frame_idx, &uniforms);
         let ubo_size = std::mem::size_of::<FrameUniforms>() as u64;
 
@@ -436,6 +460,8 @@ impl RustRenderer {
             ubo_size,
             block_atlas_view,
             lightmap_view,
+            self.shadow_target.view,
+            self.shadow_target.sampler,
         );
         let sky_set = self.descriptors.get_or_update_sky_set(
             &self.dev.device,
@@ -459,6 +485,63 @@ impl RustRenderer {
             &self.per_frame,
             frame_idx,
         );
+
+        // Optional Pass 0: Native Built-in Directional Sun Shadow Map Pass (depth-only MDI!)
+        if self.camera.shader_config.enabled && self.camera.shader_config.shadows_enabled {
+            let sres = self.shadow_target.resolution;
+            let shadow_clear = [vk::ClearValue {
+                depth_stencil: vk::ClearDepthStencilValue {
+                    depth: 1.0,
+                    stencil: 0,
+                },
+            }];
+            let shadow_rp_begin = vk::RenderPassBeginInfo::default()
+                .render_pass(self.shadow_target.render_pass)
+                .framebuffer(self.shadow_target.framebuffer)
+                .render_area(vk::Rect2D {
+                    offset: vk::Offset2D { x: 0, y: 0 },
+                    extent: vk::Extent2D {
+                        width: sres,
+                        height: sres,
+                    },
+                })
+                .clear_values(&shadow_clear);
+            let s_vp = vk::Viewport {
+                x: 0.0,
+                y: 0.0,
+                width: sres as f32,
+                height: sres as f32,
+                min_depth: 0.0,
+                max_depth: 1.0,
+            };
+            let s_sc = vk::Rect2D {
+                offset: vk::Offset2D { x: 0, y: 0 },
+                extent: vk::Extent2D {
+                    width: sres,
+                    height: sres,
+                },
+            };
+            unsafe {
+                self.dev.device.cmd_begin_render_pass(
+                    cmd,
+                    &shadow_rp_begin,
+                    vk::SubpassContents::INLINE,
+                );
+                self.dev.device.cmd_set_viewport(cmd, 0, &[s_vp]);
+                self.dev.device.cmd_set_scissor(cmd, 0, &[s_sc]);
+            }
+            self.chunks.record_shadow_indirect(
+                &self.dev,
+                cmd,
+                &self.pipelines,
+                chunk_set,
+                &self.per_frame,
+                frame_idx,
+            );
+            unsafe {
+                self.dev.device.cmd_end_render_pass(cmd);
+            }
+        }
 
         let clear_values = [
             vk::ClearValue {
@@ -794,6 +877,7 @@ impl Drop for RustRenderer {
             self.per_frame.destroy(&self.dev.device);
             self.pipelines.destroy(&self.dev.device);
             self.descriptors.destroy(&self.dev.device);
+            self.shadow_target.destroy(&self.dev.device);
             self.target.destroy(&self.dev.device);
             self.dev.device.destroy_render_pass(self.render_pass, None);
         }
@@ -835,7 +919,7 @@ mod tests {
     #[test]
     fn test_frustum_aabb_culling() {
         let cam = CameraState::default();
-        let (_, frustum) = cam.build_uniforms(glam::Mat4::IDENTITY);
+        let (_, frustum) = cam.build_uniforms(glam::Mat4::IDENTITY, 1024);
         assert!(frustum.intersects_aabb(
             glam::Vec3::new(-8.0, -8.0, -40.0),
             glam::Vec3::new(8.0, 8.0, -24.0)

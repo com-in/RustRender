@@ -631,6 +631,76 @@ impl ChunkManager {
         }
     }
 
+    /// Records solid + cutout chunk geometry into the depth-only Directional Sun Shadow Map via MDI!
+    pub fn record_shadow_indirect(
+        &self,
+        dev: &VkDeviceContext,
+        cmd: vk::CommandBuffer,
+        pipelines: &RenderPipelines,
+        chunk_descriptor_set: vk::DescriptorSet,
+        per_frame: &PerFrameGpuArena,
+        frame_index: usize,
+    ) {
+        if self.solid_batches.is_empty() && self.cutout_batches.is_empty() {
+            return;
+        }
+        let cmd_stride = std::mem::size_of::<vk::DrawIndexedIndirectCommand>() as u32;
+        let base_indirect_off = per_frame.indirect_offset(frame_index);
+        let use_mdi = dev.profile.supports_multi_draw_indirect
+            && dev.profile.supports_draw_indirect_first_instance;
+
+        unsafe {
+            dev.device
+                .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipelines.chunk_shadow);
+            dev.device.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::GRAPHICS,
+                pipelines.chunk_layout,
+                0,
+                &[chunk_descriptor_set],
+                &[],
+            );
+            dev.device.cmd_bind_index_buffer(
+                cmd,
+                self.shared_quad_ibo.buffer,
+                0,
+                vk::IndexType::UINT16,
+            );
+        }
+
+        for batches in [&self.solid_batches, &self.cutout_batches] {
+            for batch in batches {
+                unsafe {
+                    dev.device
+                        .cmd_bind_vertex_buffers(cmd, 0, &[batch.slab_buffer], &[0]);
+                    if use_mdi {
+                        let off =
+                            base_indirect_off + (batch.first_cmd_index as u64 * cmd_stride as u64);
+                        dev.device.cmd_draw_indexed_indirect(
+                            cmd,
+                            per_frame.buffer,
+                            off,
+                            batch.cmd_count,
+                            cmd_stride,
+                        );
+                    } else {
+                        for i in 0..batch.cmd_count {
+                            let off = base_indirect_off
+                                + ((batch.first_cmd_index + i) as u64 * cmd_stride as u64);
+                            dev.device.cmd_draw_indexed_indirect(
+                                cmd,
+                                per_frame.buffer,
+                                off,
+                                1,
+                                cmd_stride,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub fn memory_stats(&self) -> (u64, u64, u32) {
         (
             self.vertex_arena.total_allocated_bytes() + self.shared_quad_ibo.size,

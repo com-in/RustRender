@@ -2,6 +2,7 @@ package com.rustrender.mixin;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.rustrender.RustRenderMod;
+import com.rustrender.compat.SodiumCompat;
 import com.rustrender.render.RustRenderBackend;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
@@ -51,5 +52,6 @@ public abstract class WorldRendererMixin {
                 fogStart, fogEnd,
                 fogColor[0], fogColor[1], fogColor[2],
                 timeSec, skyLight);
+        SodiumCompat.onWorldRenderFrame(mc);
     }
 }

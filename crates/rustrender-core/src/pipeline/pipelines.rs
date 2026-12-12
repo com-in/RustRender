@@ -11,6 +11,8 @@ use std::ffi::CStr;
 const CHUNK_VS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunk_vs.spv"));
 const CHUNK_FS_SOLID_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunk_fs_solid.spv"));
 const CHUNK_FS_CUTOUT_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunk_fs_cutout.spv"));
+const SHADOW_VS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shadow_vs.spv"));
+const SHADOW_FS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shadow_fs.spv"));
 const ENTITY_VS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/entity_vs.spv"));
 const ENTITY_FS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/entity_fs.spv"));
 const PARTICLE_VS_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/particle_vs.spv"));
@@ -25,6 +27,7 @@ pub struct RenderPipelines {
     pub chunk_solid: vk::Pipeline,
     pub chunk_cutout: vk::Pipeline,
     pub chunk_translucent: vk::Pipeline,
+    pub chunk_shadow: vk::Pipeline,
 
     pub entity_layout: vk::PipelineLayout,
     pub entity_pipeline: vk::Pipeline,
@@ -63,6 +66,8 @@ struct PipelineBuildSpec<'a> {
     depth_compare: vk::CompareOp,
     cull_mode: vk::CullModeFlags,
     blend_enable: bool,
+    has_color_attachment: bool,
+    depth_bias_enable: bool,
 }
 
 fn build_graphics_pipeline(
@@ -102,6 +107,9 @@ fn build_graphics_pipeline(
         .polygon_mode(vk::PolygonMode::FILL)
         .cull_mode(spec.cull_mode)
         .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+        .depth_bias_enable(spec.depth_bias_enable)
+        .depth_bias_constant_factor(if spec.depth_bias_enable { 1.25 } else { 0.0 })
+        .depth_bias_slope_factor(if spec.depth_bias_enable { 1.75 } else { 0.0 })
         .line_width(1.0);
 
     let multisampling = vk::PipelineMultisampleStateCreateInfo::default()
@@ -124,8 +132,11 @@ fn build_graphics_pipeline(
         .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
         .alpha_blend_op(vk::BlendOp::ADD)];
 
-    let color_blending = vk::PipelineColorBlendStateCreateInfo::default()
-        .attachments(&color_blend_attachment);
+    let color_blending = if spec.has_color_attachment {
+        vk::PipelineColorBlendStateCreateInfo::default().attachments(&color_blend_attachment)
+    } else {
+        vk::PipelineColorBlendStateCreateInfo::default()
+    };
 
     let dynamic_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let dynamic_state =
@@ -166,6 +177,7 @@ impl RenderPipelines {
         dev: &VkDeviceContext,
         descriptors: &DescriptorSystem,
         render_pass: vk::RenderPass,
+        shadow_render_pass: vk::RenderPass,
     ) -> Result<Self, RenderError> {
         // 1. Chunk Pipeline Layout (uses SSBO chunk_layout + 16-byte per-layer push constant)
         let chunk_pc = [vk::PushConstantRange::default()
@@ -206,6 +218,8 @@ impl RenderPipelines {
                 depth_compare: vk::CompareOp::LESS,
                 cull_mode: vk::CullModeFlags::BACK,
                 blend_enable: false,
+                has_color_attachment: true,
+                depth_bias_enable: false,
             },
         )?;
 
@@ -224,6 +238,8 @@ impl RenderPipelines {
                 depth_compare: vk::CompareOp::LESS,
                 cull_mode: vk::CullModeFlags::NONE,
                 blend_enable: false,
+                has_color_attachment: true,
+                depth_bias_enable: false,
             },
         )?;
 
@@ -242,6 +258,29 @@ impl RenderPipelines {
                 depth_compare: vk::CompareOp::LESS,
                 cull_mode: vk::CullModeFlags::NONE,
                 blend_enable: true,
+                has_color_attachment: true,
+                depth_bias_enable: false,
+            },
+        )?;
+
+        // Depth-only Directional Sun Shadow Pipeline (zero color bandwidth, slope depth bias!)
+        let chunk_shadow = build_graphics_pipeline(
+            dev,
+            PipelineBuildSpec {
+                vs_spv: SHADOW_VS_SPV,
+                fs_spv: SHADOW_FS_SPV,
+                fs_entry: fs_main_entry,
+                bindings: &chunk_bindings,
+                attributes: &chunk_attrs,
+                layout: chunk_layout,
+                render_pass: shadow_render_pass,
+                depth_test: true,
+                depth_write: true,
+                depth_compare: vk::CompareOp::LESS,
+                cull_mode: vk::CullModeFlags::NONE,
+                blend_enable: false,
+                has_color_attachment: false,
+                depth_bias_enable: true,
             },
         )?;
 
@@ -277,6 +316,8 @@ impl RenderPipelines {
                 depth_compare: vk::CompareOp::LESS,
                 cull_mode: vk::CullModeFlags::NONE,
                 blend_enable: true,
+                has_color_attachment: true,
+                depth_bias_enable: false,
             },
         )?;
 
@@ -306,6 +347,8 @@ impl RenderPipelines {
                 depth_compare: vk::CompareOp::LESS,
                 cull_mode: vk::CullModeFlags::NONE,
                 blend_enable: true,
+                has_color_attachment: true,
+                depth_bias_enable: false,
             },
         )?;
 
@@ -336,6 +379,8 @@ impl RenderPipelines {
                 depth_compare: vk::CompareOp::LESS_OR_EQUAL,
                 cull_mode: vk::CullModeFlags::NONE,
                 blend_enable: false,
+                has_color_attachment: true,
+                depth_bias_enable: false,
             },
         )?;
 
@@ -372,6 +417,8 @@ impl RenderPipelines {
                 depth_compare: vk::CompareOp::ALWAYS,
                 cull_mode: vk::CullModeFlags::NONE,
                 blend_enable: true,
+                has_color_attachment: true,
+                depth_bias_enable: false,
             },
         )?;
 
@@ -380,6 +427,7 @@ impl RenderPipelines {
             chunk_solid,
             chunk_cutout,
             chunk_translucent,
+            chunk_shadow,
             entity_layout,
             entity_pipeline,
             particle_layout,
@@ -400,6 +448,7 @@ impl RenderPipelines {
         device.destroy_pipeline_layout(self.particle_layout, None);
         device.destroy_pipeline(self.entity_pipeline, None);
         device.destroy_pipeline_layout(self.entity_layout, None);
+        device.destroy_pipeline(self.chunk_shadow, None);
         device.destroy_pipeline(self.chunk_translucent, None);
         device.destroy_pipeline(self.chunk_cutout, None);
         device.destroy_pipeline(self.chunk_solid, None);

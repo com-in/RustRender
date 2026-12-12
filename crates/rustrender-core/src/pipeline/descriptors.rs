@@ -17,7 +17,7 @@ pub struct DescriptorSystem {
     chunk_sets: Vec<vk::DescriptorSet>,
     sky_sets: Vec<vk::DescriptorSet>,
     particle_sets: Vec<vk::DescriptorSet>,
-    cached_chunk_views: Vec<(vk::ImageView, vk::ImageView)>,
+    cached_chunk_views: Vec<(vk::ImageView, vk::ImageView, vk::ImageView)>,
     cached_particle_views: Vec<(vk::ImageView, vk::ImageView)>,
     sky_initialized: Vec<bool>,
 
@@ -59,6 +59,16 @@ impl DescriptorSystem {
                 .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
                 .descriptor_count(1)
                 .stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(6)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(7)
+                .descriptor_type(vk::DescriptorType::SAMPLER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::FRAGMENT),
         ];
 
         let world_bindings = &chunk_bindings[..5];
@@ -152,10 +162,10 @@ impl DescriptorSystem {
                 .descriptor_count((frames * 2) as u32),
             vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::SAMPLED_IMAGE)
-                .descriptor_count((frames * 6) as u32),
+                .descriptor_count((frames * 8) as u32),
             vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::SAMPLER)
-                .descriptor_count((frames * 6) as u32),
+                .descriptor_count((frames * 8) as u32),
         ];
         let persistent_pool = unsafe {
             dev.device.create_descriptor_pool(
@@ -234,7 +244,10 @@ impl DescriptorSystem {
             chunk_sets,
             sky_sets,
             particle_sets,
-            cached_chunk_views: vec![(vk::ImageView::null(), vk::ImageView::null()); frames],
+            cached_chunk_views: vec![
+                (vk::ImageView::null(), vk::ImageView::null(), vk::ImageView::null());
+                frames
+            ],
             cached_particle_views: vec![(vk::ImageView::null(), vk::ImageView::null()); frames],
             sky_initialized: vec![false; frames],
             frame_pools,
@@ -247,7 +260,7 @@ impl DescriptorSystem {
             .map_err(|e| RenderError::Vulkan("vkResetDescriptorPool", e))
     }
 
-    /// Returns the cached persistent Chunk DescriptorSet (UBO + Atlas + Lightmap + ChunkOrigins SSBO).
+    /// Returns the cached persistent Chunk DescriptorSet (UBO + Atlas + Lightmap + SSBO + ShadowMap).
     /// Zero Vulkan driver calls on steady-state frames!
     #[inline]
     pub fn get_or_update_chunk_set(
@@ -258,10 +271,12 @@ impl DescriptorSystem {
         ubo_range: u64,
         albedo_view: vk::ImageView,
         lightmap_view: vk::ImageView,
+        shadow_view: vk::ImageView,
+        shadow_sampler: vk::Sampler,
     ) -> vk::DescriptorSet {
         let idx = frame_index % self.chunk_sets.len();
         let set = self.chunk_sets[idx];
-        if self.cached_chunk_views[idx] == (albedo_view, lightmap_view) {
+        if self.cached_chunk_views[idx] == (albedo_view, lightmap_view, shadow_view) {
             return set;
         }
 
@@ -281,6 +296,10 @@ impl DescriptorSystem {
             .image_view(lightmap_view)
             .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
         let light_sampler = [vk::DescriptorImageInfo::default().sampler(self.linear_clamp_sampler)];
+        let shadow_info = [vk::DescriptorImageInfo::default()
+            .image_view(shadow_view)
+            .image_layout(vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL)];
+        let shadow_samp_info = [vk::DescriptorImageInfo::default().sampler(shadow_sampler)];
 
         let writes = [
             vk::WriteDescriptorSet::default()
@@ -313,9 +332,19 @@ impl DescriptorSystem {
                 .dst_binding(5)
                 .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
                 .buffer_info(&ssbo_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(6)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .image_info(&shadow_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(7)
+                .descriptor_type(vk::DescriptorType::SAMPLER)
+                .image_info(&shadow_samp_info),
         ];
         unsafe { device.update_descriptor_sets(&writes, &[]) };
-        self.cached_chunk_views[idx] = (albedo_view, lightmap_view);
+        self.cached_chunk_views[idx] = (albedo_view, lightmap_view, shadow_view);
         set
     }
 

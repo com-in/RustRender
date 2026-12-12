@@ -69,7 +69,14 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set"));
     let shader_dir = Path::new("shaders");
 
-    let shaders = ["chunk.wgsl", "entity.wgsl", "particle.wgsl", "sky.wgsl", "gui.wgsl"];
+    let shaders = [
+        "chunk.wgsl",
+        "shadow.wgsl",
+        "entity.wgsl",
+        "particle.wgsl",
+        "sky.wgsl",
+        "gui.wgsl",
+    ];
     for file in shaders {
         let path = shader_dir.join(file);
         println!("cargo:rerun-if-changed={}", path.display());
