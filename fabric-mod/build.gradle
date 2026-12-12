@@ -17,10 +17,6 @@ repositories {
             url = uri("file:///D:/PCL2/.minecraft/libraries")
         }
     }
-    maven {
-        name = "AliyunPublic"
-        url = uri("https://maven.aliyun.com/repository/public")
-    }
     mavenCentral()
 }
 

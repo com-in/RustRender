@@ -1,4 +1,4 @@
-name: Build RustRender (Android ARM64 + Fabric 1.21.1)
+name: Build RustRender (PC + Android ARM64 & Fabric 1.21.1)
 
 on:
   push:
@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android-and-mod:
+  build-native-android-linux:
+    name: Build Android ARM64 & Linux x64 Natives
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -28,21 +29,94 @@ jobs:
           cargo build -p rustrender-jni --release --target aarch64-linux-android -j 4
           ls -lh target/aarch64-linux-android/release/librustrender_jni.so
 
+      - name: Build librustrender_jni.so (Linux x86_64 PC, 4 threads)
+        env:
+          CARGO_BUILD_JOBS: "4"
+        run: |
+          cargo build -p rustrender-jni --release -j 4
+          ls -lh target/release/librustrender_jni.so
+
+      - name: Upload Android & Linux natives
+        uses: actions/upload-artifact@v4
+        with:
+          name: natives-android-linux
+          path: |
+            target/aarch64-linux-android/release/librustrender_jni.so
+            target/release/librustrender_jni.so
+
+  build-native-windows:
+    name: Build Windows x64 PC Native
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build rustrender_jni.dll (Windows x86_64 PC, 4 threads)
+        env:
+          CARGO_BUILD_JOBS: "4"
+        run: |
+          cargo build -p rustrender-jni --release -j 4
+          dir target\release\rustrender_jni.dll
+
+      - name: Upload Windows native
+        uses: actions/upload-artifact@v4
+        with:
+          name: natives-windows
+          path: target/release/rustrender_jni.dll
+
+  package-fabric-mod:
+    name: Package Universal Fabric 1.21.1 Mod JAR
+    runs-on: ubuntu-latest
+    needs: [ build-native-android-linux, build-native-windows ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Android & Linux natives
+        uses: actions/download-artifact@v4
+        with:
+          name: natives-android-linux
+          path: target
+
+      - name: Download Windows native
+        uses: actions/download-artifact@v4
+        with:
+          name: natives-windows
+          path: target/release
+
+      - name: Verify staged native libraries
+        run: |
+          ls -lh target/aarch64-linux-android/release/librustrender_jni.so
+          ls -lh target/release/librustrender_jni.so
+          ls -lh target/release/rustrender_jni.dll
+
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Build Fabric 1.21.1 Mod JAR (with Android ARM64 .so bundled)
+      - name: Setup Gradle 8.8 (required by Fabric Loom 1.7.4)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Build Universal Fabric 1.21.1 Mod JAR
         working-directory: fabric-mod
         run: |
-          gradle build --max-workers=4 --no-daemon
+          gradle build --max-workers=4 --no-daemon --stacktrace
+          ls -lh build/libs/
+          jar tf build/libs/rustrender-fabric-1.21.1-0.1.0.jar | grep natives/
 
-      - name: Upload Android ARM64 .so & Fabric 1.21.1 Mod JAR
+      - name: Upload Universal Fabric 1.21.1 Mod JAR & Natives
         uses: actions/upload-artifact@v4
         with:
-          name: rustrender-android-arm64-fabric-1.21.1
+          name: rustrender-universal-pc-android-fabric-1.21.1
           path: |
-            target/aarch64-linux-android/release/librustrender_jni.so
             fabric-mod/build/libs/rustrender-fabric-1.21.1-*.jar
+            target/aarch64-linux-android/release/librustrender_jni.so
+            target/release/librustrender_jni.so
+            target/release/rustrender_jni.dll
