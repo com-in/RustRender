@@ -21,7 +21,9 @@ repositories {
 }
 
 loom {
-    clientOnlyMinecraftJar()
+    if (file("D:/PCL2/.minecraft/libraries").exists()) {
+        clientOnlyMinecraftJar()
+    }
 }
 
 dependencies {
@@ -32,6 +34,7 @@ dependencies {
 
 // Bundle prebuilt Rust native libraries (Android ARM64, Windows x64, Linux x64) if present.
 tasks.named('processResources', ProcessResources) {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") {
         expand "version": project.version

@@ -107,7 +107,15 @@ jobs:
       - name: Build Universal Fabric 1.21.1 Mod JAR
         working-directory: fabric-mod
         run: |
-          gradle build --max-workers=4 --no-daemon --stacktrace
+          set -o pipefail
+          java -version
+          gradle --version
+          if ! gradle build --max-workers=4 --no-daemon --stacktrace 2>&1 | tee gradle_build.log; then
+            grep -nE "FAILURE:|What went wrong:|^\* |> |Caused by:|error:|Could not " gradle_build.log | head -n 30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
           ls -lh build/libs/
           jar tf build/libs/rustrender-fabric-1.21.1-0.1.0.jar | grep natives/
 
