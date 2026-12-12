@@ -1,6 +1,16 @@
 mod android_surface;
 mod chunk_jni;
 mod draw_jni;
+mod terrain_jni;
+
+// Signal Windows Optimus / AMD PowerXpress hybrid laptops to prefer the discrete GPU when loaded early.
+#[cfg(target_os = "windows")]
+#[unsafe(no_mangle)]
+pub static NvOptimusEnablement: u32 = 1;
+
+#[cfg(target_os = "windows")]
+#[unsafe(no_mangle)]
+pub static AmdPowerXpressRequestHighPerformance: u32 = 1;
 
 use jni::objects::{JClass, JObject, JString};
 use jni::sys::{jboolean, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};

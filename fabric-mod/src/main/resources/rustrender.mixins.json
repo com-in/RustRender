@@ -9,6 +9,7 @@
     "GameRendererMixin",
     "WorldRendererMixin",
     "SectionBuilderMixin",
+    "BuiltChunkMixin",
     "TextureManagerMixin",
     "DrawContextMixin",
     "InGameHudMixin",

@@ -20,6 +20,10 @@ public abstract class DrawContextMixin {
         if (!RustRenderMod.isActive()) {
             return;
         }
+        RustRenderBackend backend = RustRenderBackend.getInstance();
+        if (!backend.hasVulkanSwapchain()) {
+            return;
+        }
         // Convert ARGB (Minecraft) -> RGBA (RustRender)
         int a = (color >>> 24) & 0xFF;
         int r = (color >>> 16) & 0xFF;
@@ -27,7 +31,6 @@ public abstract class DrawContextMixin {
         int b = color & 0xFF;
         int rgba = (a << 24) | (b << 16) | (g << 8) | r;
 
-        RustRenderBackend backend = RustRenderBackend.getInstance();
         backend.gui().pushQuad(
                 backend.handle(), 0,
                 x1, y1, x2, y2,
@@ -39,7 +42,9 @@ public abstract class DrawContextMixin {
     private void rustrender$onEnableScissor(int x1, int y1, int x2, int y2, CallbackInfo ci) {
         if (RustRenderMod.isActive()) {
             RustRenderBackend backend = RustRenderBackend.getInstance();
-            backend.gui().pushScissor(backend.handle(), x1, y1, Math.max(0, x2 - x1), Math.max(0, y2 - y1));
+            if (backend.hasVulkanSwapchain()) {
+                backend.gui().pushScissor(backend.handle(), x1, y1, Math.max(0, x2 - x1), Math.max(0, y2 - y1));
+            }
         }
     }
 
@@ -47,7 +52,9 @@ public abstract class DrawContextMixin {
     private void rustrender$onDisableScissor(CallbackInfo ci) {
         if (RustRenderMod.isActive()) {
             RustRenderBackend backend = RustRenderBackend.getInstance();
-            backend.gui().popScissor(backend.handle());
+            if (backend.hasVulkanSwapchain()) {
+                backend.gui().popScissor(backend.handle());
+            }
         }
     }
 }

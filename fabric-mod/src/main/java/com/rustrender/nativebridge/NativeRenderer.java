@@ -128,4 +128,22 @@ public final class NativeRenderer {
             boolean acesTonemap);
 
     public static native void nativeSetGreedyMeshing(long handle, boolean enabled);
+
+    // --- v0.5 Real-Game Rust Native MDI Terrain Engine ---
+    public static native long nativeMdiCreate(int capacityQuads);
+    public static native void nativeMdiDestroy(long mdiHandle);
+    public static native int nativeMdiStageLayer(
+            long mdiHandle, int sx, int sy, int sz, int layerId, long srcVertPtr, int quadCount);
+    public static native void nativeMdiRemoveSection(long mdiHandle, int sx, int sy, int sz);
+    public static native void nativeMdiClearAll(long mdiHandle);
+    public static native void nativeMdiSetVisibleSections(long mdiHandle, long packedXyzPtr, int sectionCount);
+    public static native int nativeMdiDrainUploads(
+            long mdiHandle, long persistentArenaPtr, long arenaByteCapacity, long fallbackMetaPtr, int maxUploads);
+    public static native long nativeMdiGetLayerRevision(long mdiHandle, int layerId);
+    public static native int nativeMdiBuildDraws(
+            long mdiHandle, int layerId,
+            double camX, double camY, double camZ,
+            int anchorX, int anchorY, int anchorZ,
+            long mvpMatPtr, long outCmdsPtr, long outOffsetsPtr,
+            int maxDraws, long outStatsPtr);
 }

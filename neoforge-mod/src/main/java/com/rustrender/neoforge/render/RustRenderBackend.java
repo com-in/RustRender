@@ -1,5 +1,6 @@
 package com.rustrender.neoforge.render;
 
+import com.rustrender.nativebridge.NativeLoader;
 import com.rustrender.nativebridge.NativeRenderer;
 import com.rustrender.nativebridge.NativeWindowBridge;
 import com.rustrender.neoforge.RustRenderNeoForgeMod;
@@ -27,6 +28,8 @@ public final class RustRenderBackend {
     private final long telemetryPtr = MemoryUtil.memAddress(telemetryBuf);
 
     private final ChunkRenderBridge chunkBridge = new ChunkRenderBridge();
+    private final TerrainMdiRenderer terrainMdi = new TerrainMdiRenderer();
+    private boolean initialized = false;
 
     public volatile float lastFps;
     public volatile float lastAvgMs;
@@ -47,7 +50,15 @@ public final class RustRenderBackend {
     }
 
     public boolean isInitialized() {
+        return initialized && (terrainMdi.isReady() || nativeHandle != 0L);
+    }
+
+    public boolean hasVulkanSwapchain() {
         return nativeHandle != 0L;
+    }
+
+    public TerrainMdiRenderer terrainMdi() {
+        return terrainMdi;
     }
 
     public long handle() {
@@ -59,17 +70,26 @@ public final class RustRenderBackend {
     }
 
     public synchronized void initialize(long glfwWindow, int width, int height) {
-        if (nativeHandle != 0L || !RustRenderNeoForgeMod.isEnabled()) return;
-        Path runDir = Minecraft.getInstance().gameDirectory.toPath();
-        String cachePath = runDir.resolve("rustrender_vk_pipeline_cache.bin").toAbsolutePath().toString();
+        if (initialized || !RustRenderNeoForgeMod.isEnabled()) return;
+        terrainMdi.ensureNativeCreated();
 
-        nativeHandle = NativeWindowBridge.createRendererForWindow(
-                glfwWindow, width, height, cachePath, RustRenderNeoForgeMod.isGreedyMeshing());
-        if (nativeHandle != 0L) {
-            gpuInfoJson = NativeRenderer.nativeGetGpuInfo(nativeHandle);
-            applyConfig(RustRenderNeoForgeMod.config());
-            RustRenderNeoForgeMod.LOGGER.info("[RustRender] NeoForge Vulkan backend initialized: {}", gpuInfoJson);
+        boolean wantDirectVkSwapchain = NativeLoader.isAndroidEnvironment()
+                || Boolean.getBoolean("rustrender.vkSwapchain");
+        if (wantDirectVkSwapchain) {
+            Path runDir = Minecraft.getInstance().gameDirectory.toPath();
+            String cachePath = runDir.resolve("rustrender_vk_pipeline_cache.bin").toAbsolutePath().toString();
+
+            nativeHandle = NativeWindowBridge.createRendererForWindow(
+                    glfwWindow, width, height, cachePath, RustRenderNeoForgeMod.isGreedyMeshing());
+            if (nativeHandle != 0L) {
+                gpuInfoJson = NativeRenderer.nativeGetGpuInfo(nativeHandle);
+                applyConfig(RustRenderNeoForgeMod.config());
+                RustRenderNeoForgeMod.LOGGER.info("[RustRender] NeoForge Vulkan swapchain initialized: {}", gpuInfoJson);
+            }
+        } else {
+            RustRenderNeoForgeMod.LOGGER.info("[RustRender] NeoForge Desktop Hybrid Mode active: 16B Rust MDI Terrain Engine.");
         }
+        initialized = terrainMdi.isReady() || nativeHandle != 0L;
     }
 
     public void applyConfig(RustRenderConfig cfg) {
@@ -96,6 +116,7 @@ public final class RustRenderBackend {
     }
 
     public void beginFrame() {
+        terrainMdi.beginFrame();
         if (nativeHandle != 0L) {
             NativeRenderer.nativeBeginFrame(nativeHandle);
         }
@@ -137,6 +158,8 @@ public final class RustRenderBackend {
     }
 
     public synchronized void shutdown() {
+        initialized = false;
+        terrainMdi.shutdown();
         if (nativeHandle != 0L) {
             long h = nativeHandle;
             nativeHandle = 0L;

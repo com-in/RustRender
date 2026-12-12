@@ -2,6 +2,7 @@ package com.rustrender.render;
 
 import com.rustrender.RustRenderMod;
 import com.rustrender.config.RustRenderConfig;
+import com.rustrender.nativebridge.NativeLoader;
 import com.rustrender.nativebridge.NativeRenderer;
 import com.rustrender.nativebridge.NativeWindowBridge;
 import java.nio.ByteBuffer;
@@ -36,6 +37,8 @@ public final class RustRenderBackend {
     private final ParticleRenderBridge particleBridge = new ParticleRenderBridge();
     private final GuiRenderBridge guiBridge = new GuiRenderBridge();
     private final TextureBridge textureBridge = new TextureBridge();
+    private final TerrainMdiRenderer terrainMdi = new TerrainMdiRenderer();
+    private boolean initialized = false;
 
     // Cached latest telemetry for F3 / lightweight mobile HUD overlay
     public volatile float lastFps;
@@ -58,7 +61,15 @@ public final class RustRenderBackend {
     }
 
     public boolean isInitialized() {
+        return initialized && (terrainMdi.isReady() || nativeHandle != 0L);
+    }
+
+    public boolean hasVulkanSwapchain() {
         return nativeHandle != 0L;
+    }
+
+    public TerrainMdiRenderer terrainMdi() {
+        return terrainMdi;
     }
 
     public long handle() {
@@ -90,22 +101,34 @@ public final class RustRenderBackend {
     }
 
     public synchronized void initialize(long glfwWindow, int width, int height) {
-        if (nativeHandle != 0L || !RustRenderMod.isEnabled()) {
+        if (initialized || !RustRenderMod.isEnabled()) {
             return;
         }
-        Path runDir = MinecraftClient.getInstance().runDirectory.toPath();
-        String cachePath = runDir.resolve("rustrender_vk_pipeline_cache.bin").toAbsolutePath().toString();
+        // 1. Always initialize the zero-overhead Rust Native MDI Terrain Engine (zero swapchain fight!)
+        terrainMdi.ensureNativeCreated();
 
-        nativeHandle = NativeWindowBridge.createRendererForWindow(
-                glfwWindow, width, height, cachePath, RustRenderMod.isGreedyMeshing());
+        // 2. Attach direct VkSwapchainKHR ONLY on Android/PojavLauncher or when explicitly requested
+        // via -Drustrender.vkSwapchain=true (prevents dual WGL+Vulkan swapchain contention on desktop GLFW).
+        boolean wantDirectVkSwapchain = NativeLoader.isAndroidEnvironment()
+                || Boolean.getBoolean("rustrender.vkSwapchain");
+        if (wantDirectVkSwapchain) {
+            Path runDir = MinecraftClient.getInstance().runDirectory.toPath();
+            String cachePath = runDir.resolve("rustrender_vk_pipeline_cache.bin").toAbsolutePath().toString();
 
-        if (nativeHandle != 0L) {
-            gpuInfoJson = NativeRenderer.nativeGetGpuInfo(nativeHandle);
-            applyConfig(RustRenderMod.config());
-            RustRenderMod.LOGGER.info("[RustRender] Vulkan backend initialized: {}", gpuInfoJson);
+            nativeHandle = NativeWindowBridge.createRendererForWindow(
+                    glfwWindow, width, height, cachePath, RustRenderMod.isGreedyMeshing());
+
+            if (nativeHandle != 0L) {
+                gpuInfoJson = NativeRenderer.nativeGetGpuInfo(nativeHandle);
+                applyConfig(RustRenderMod.config());
+                RustRenderMod.LOGGER.info("[RustRender] Direct Vulkan Swapchain initialized: {}", gpuInfoJson);
+            } else {
+                RustRenderMod.LOGGER.warn("[RustRender] Direct Vulkan Swapchain unavailable; using Rust MDI Terrain Engine.");
+            }
         } else {
-            RustRenderMod.LOGGER.error("[RustRender] Native Vulkan init returned 0; staying on vanilla GL.");
+            RustRenderMod.LOGGER.info("[RustRender] Desktop Hybrid Mode active: Rust Native MDI Terrain Engine + Zero Swapchain Contention.");
         }
+        initialized = terrainMdi.isReady() || nativeHandle != 0L;
     }
 
     public void applyConfig(RustRenderConfig cfg) {
@@ -134,6 +157,7 @@ public final class RustRenderBackend {
     }
 
     public void beginFrame() {
+        terrainMdi.beginFrame();
         if (nativeHandle == 0L) {
             return;
         }
@@ -202,6 +226,8 @@ public final class RustRenderBackend {
     }
 
     public synchronized void shutdown() {
+        initialized = false;
+        terrainMdi.shutdown();
         if (nativeHandle != 0L) {
             long h = nativeHandle;
             nativeHandle = 0L;

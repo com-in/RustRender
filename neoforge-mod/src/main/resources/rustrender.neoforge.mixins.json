@@ -9,6 +9,7 @@
     "GameRendererMixin",
     "LevelRendererMixin",
     "SectionCompilerMixin",
+    "RenderSectionMixin",
     "GuiMixin",
     "VideoOptionsTakeoverMixin"
   ],

@@ -2,6 +2,7 @@ pub mod gpu;
 pub mod pipeline;
 pub mod scene;
 pub mod telemetry;
+pub mod terrain_mdi;
 
 use crate::gpu::device::VkDeviceContext;
 use crate::gpu::instance::VkInstanceContext;
