@@ -108,15 +108,34 @@ impl EntityRenderer {
         }
         let base_vertex = self.vertices.len() as u32;
         let first_index = self.indices.len() as u32;
-        self.vertices.extend_from_slice(verts);
+
+        // EXTREME COALESCING (crucial for PC mob farms & entity-heavy scenes!):
+        // Bake per-entity world-relative offset into vertices and pack overlay mix into light_packed[16..23],
+        // allowing hundreds of entities sharing the same texture to collapse into ONE single draw call!
+        let ov_byte = ((overlay_rgba[3].clamp(0.0, 1.0) * 255.0).round() as u32) << 16;
+        let [ox, oy, oz] = offset_xyz;
+        self.vertices.reserve(verts.len());
+        for &v in verts {
+            let mut tv = v;
+            tv.position[0] += ox;
+            tv.position[1] += oy;
+            tv.position[2] += oz;
+            if ov_byte != 0 {
+                tv.light_packed = (tv.light_packed & 0xFF00_FFFF) | ov_byte;
+            }
+            self.vertices.push(tv);
+        }
         self.indices.extend(inds.iter().map(|&i| i + base_vertex));
 
-        // Coalesce consecutive batches that share identical texture and push constants!
-        let offset_and_cutoff = [offset_xyz[0], offset_xyz[1], offset_xyz[2], alpha_cutoff];
+        let offset_and_cutoff = [0.0, 0.0, 0.0, alpha_cutoff];
+        let push_overlay = [overlay_rgba[0], overlay_rgba[1], overlay_rgba[2], 0.0];
+
         if let Some(last) = self.batches.last_mut() {
             if last.texture_id == texture_id
-                && last.offset_and_cutoff == offset_and_cutoff
-                && last.overlay_color == overlay_rgba
+                && last.offset_and_cutoff[3] == alpha_cutoff
+                && last.overlay_color[0] == push_overlay[0]
+                && last.overlay_color[1] == push_overlay[1]
+                && last.overlay_color[2] == push_overlay[2]
                 && last.first_index + last.index_count == first_index
             {
                 last.index_count += inds.len() as u32;
@@ -127,7 +146,7 @@ impl EntityRenderer {
         self.batches.push(EntityBatchCmd {
             texture_id,
             offset_and_cutoff,
-            overlay_color: overlay_rgba,
+            overlay_color: push_overlay,
             first_index,
             index_count: inds.len() as u32,
         });

@@ -1,10 +1,24 @@
-# RustRender — Mobile-First Rust + Vulkan Renderer for Minecraft Java Edition (Fabric 1.21.1)
+# RustRender — Cross-Platform Rust + Vulkan Renderer for Minecraft Java Edition (Fabric 1.21.1)
 
 > [!WARNING]
-> **声明 / Notice**：本项目为 **AI 生成的实验性项目（AI-Generated Experimental Project）**，主要用于探索 Rust + Vulkan 在 Android 移动端（Adreno / Mali / PojavLauncher）优化 Minecraft Java Edition 渲染管线的可行性与架构原型，请勿直接用于生产或重要存档环境。  
+> **声明 / Notice**：本项目为 **AI 生成的实验性项目（AI-Generated Experimental Project）**，用于探索 Rust + Vulkan 在 **PC（Windows / Linux，NVIDIA / AMD / Intel）** 与 **Android 移动端（ARM64 Adreno / Mali / PojavLauncher）** 双端优化 Minecraft Java Edition 渲染管线的架构原型，请勿直接用于生产或重要存档环境。  
 > 项目仓库：https://github.com/com-in/RustRender
 
-**RustRender** 是一个面向 **Android ARM64（Adreno / Mali GPU）与 PojavLauncher / Zalith / FCL 类启动器** 深度优化的 Minecraft Java Edition 原生渲染后端，以 **Rust + Vulkan (`ash`)** 为核心，通过 **零拷贝 Java JNI + Fabric 1.21.1 Mixin** 接入原版游戏逻辑。
+**RustRender** 是一个面向 **PC 桌面端与 Android 移动端双平台自适应优化** 的 Minecraft Java Edition 原生渲染后端，以 **Rust + Vulkan (`ash`)** 为核心，通过 **零拷贝 Java JNI + Fabric 1.21.1 Mixin** 接入原版游戏逻辑。
+
+---
+
+## PC 与移动端三档硬件自适应优化（`GpuTier`）
+
+RustRender 在启动时根据 `VkPhysicalDeviceProperties` 自动识别硬件档位并切换专属优化路径：
+
+| 硬件档位 | 适用 GPU | 帧流水线 / 呈现模式 | 单帧最大区块实例 | 显存 Slab / Staging | 核心特性 |
+|---|---|---|---:|---|---|
+| **DesktopDiscrete (PC 独显)** | NVIDIA RTX / AMD RX / Intel Arc | **3 帧并发** / `MAILBOX` 或 `IMMEDIATE` | **16,384**（支持 32 视距） | 64 MiB / 64 MiB | **16× 各向异性过滤**、纯 SoA 12B 视锥剔除、`D32_SFLOAT` |
+| **DesktopIntegrated (PC 核显)** | AMD Radeon 610M/780M / Intel Iris Xe | 2 帧并发 / `MAILBOX` | **8,192**（支持 24 视距） | 32 MiB / 32 MiB | 统一内存优化、4× 各向异性过滤 |
+| **MobileTbdr (手机端)** | Qualcomm Adreno / ARM Mali / PowerVR | 2 帧并发 / `FIFO` 温控 | **4,096**（8–16 视距） | 16 MiB / 16 MiB | **片上 Tile SRAM 深度零回写 (`LAZILY_ALLOCATED` + `DONT_CARE`)**、Android Pre-Rotation |
+
+> 可通过环境变量 `RUSTRENDER_PRESENT_MODE=immediate|mailbox|fifo` 手动覆盖 PC 呈现模式（竞技无上限帧率 / 零撕裂低延迟 / 垂直同步）。
 
 > 核心定位：保留 Minecraft 原有游戏逻辑，以渐进式替换渲染管线的方式提升移动端 FPS、降低 1% Low / P99 帧时间抖动、大幅削减 LPDDR 显存带宽占用与功耗。
 
@@ -65,7 +79,9 @@ rustrender-core (Pure Rust + Ash Vulkan 1.0/1.1 + Build-time Naga SPIR-V 1.0)
 | **顶点显存 / 带宽** | 25.24 MiB | 12.49 MiB | **7.50 MiB** | **-40.0%** | **-70.3%** |
 | **GPU 显存分配次数** | 1,166 次 | 4 次 | **5 次** | 仅 5 次 | **-99.6%** |
 
-> 独显 **RTX 5070 Ti** 多通道全场景实测（872 区块 + 64 实体 + 256 粒子 + 天空 + 2D HUD @ 1280×720）：v0.1 `5,158.8 FPS` -> v0.2 **`12,280.6 FPS`（+138.1% / 2.38×）**，1% Low `602.8 FPS` -> **`4,623.2 FPS`（+666.9% / 7.67×）**，区块 Draw Call `311` -> **`3`**，4 线程位掩码网格化吞吐 **`73,234 sections/s`（+273%）**。
+> **PC 独显 `RTX 5070 Ti` 实测（v0.3 PC+Mobile 统一版）**：
+> - **720p 标准场景**（872 区块 + 64 实体合批为 1 Draw Call + 256 粒子 + 天空 + 2D HUD）：**`15,841.0 FPS`**（均帧 `0.063 ms`，1% Low **`6,770.5 FPS`**，P99 `0.148 ms`，全场景仅 **9 个 Draw Call**，较 v0.1 提升 **+207% / 3.07×**）。
+> - **1080p 24 视距高压力场景**（`--pc-stress`：1,907 区块 + 256 实体合批为 1 Draw Call + 1,024 粒子 @ 1920×1080）：**`9,083.9 FPS`**（均帧 `0.110 ms`，1% Low **`2,959.5 FPS`**，4 线程网格化 **`109,931 sections/s`**，顶点显存节省 **71.0%**，全场景仅 **9 个 Draw Call**、**5 次 `VkDeviceMemory` 分配**）。
 3. **Device-Local Slab Arena 分配器 + 持久化映射 Staging Ring**
    - 将成百上千个区块网格打包进少量 16 MiB `VkDeviceMemory` Slab，总 `vkAllocateMemory` 次数维持在 **< 10 次**（远低于 Android 4096 上限），杜绝驱动分配停顿。
    - 每帧动态数据（实体、粒子、GUI、UBO、区块上传）全部走无锁持久化映射 Ring Buffer，**零每帧 `vkAllocateMemory` / `vkMapMemory`**。

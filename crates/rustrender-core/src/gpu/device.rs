@@ -114,10 +114,12 @@ impl VkDeviceContext {
             best.ok_or(RenderError::NoSuitableGpu)?;
 
         log::info!(
-            "Selected Vulkan GPU: {} ({}, TBDR={}, lazy_depth={}, FIFO={})",
+            "Selected Vulkan GPU: {} ({} | Tier: {}, frames_in_flight={}, max_chunks={}, lazy_depth={}, FIFO={})",
             profile.device_name,
             profile.vendor.as_str(),
-            profile.is_tbdr,
+            profile.tier.as_str(),
+            profile.max_frames_in_flight,
+            profile.max_chunk_instances,
             profile.prefer_lazy_depth,
             profile.prefer_fifo_present
         );

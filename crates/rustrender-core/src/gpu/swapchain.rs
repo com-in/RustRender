@@ -130,11 +130,20 @@ impl SwapchainTarget {
             })
             .unwrap_or(formats[0]);
 
-        // Mobile TBDR GPUs prefer FIFO (v-sync, prevents thermal runaway & saves battery).
+        // Adaptive Present Mode:
+        // - Mobile TBDR: FIFO (v-sync, battery & thermal stability)
+        // - PC Uncapped (`RUSTRENDER_PRESENT_MODE=immediate`): IMMEDIATE -> MAILBOX -> FIFO
+        // - PC Default: MAILBOX (zero tearing, minimal input latency) -> IMMEDIATE -> FIFO
         let present_mode = if dev.profile.prefer_fifo_present {
             vk::PresentModeKHR::FIFO
+        } else if dev.profile.prefer_immediate_present
+            && present_modes.contains(&vk::PresentModeKHR::IMMEDIATE)
+        {
+            vk::PresentModeKHR::IMMEDIATE
         } else if present_modes.contains(&vk::PresentModeKHR::MAILBOX) {
             vk::PresentModeKHR::MAILBOX
+        } else if present_modes.contains(&vk::PresentModeKHR::IMMEDIATE) {
+            vk::PresentModeKHR::IMMEDIATE
         } else {
             vk::PresentModeKHR::FIFO
         };

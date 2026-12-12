@@ -288,10 +288,13 @@ pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeGet
     let info = with_renderer(handle, |r| {
         let p = r.gpu_profile();
         format!(
-            "{{\"device\":\"{}\",\"vendor\":\"{}\",\"tbdr\":{},\"lazy_depth\":{},\"fifo\":{},\"max_allocs\":{}}}",
+            "{{\"device\":\"{}\",\"vendor\":\"{}\",\"tier\":\"{}\",\"tbdr\":{},\"frames_in_flight\":{},\"max_chunks\":{},\"lazy_depth\":{},\"fifo\":{},\"max_allocs\":{}}}",
             p.device_name.replace('"', "'"),
             p.vendor.as_str(),
+            p.tier.as_str(),
             p.is_tbdr,
+            p.max_frames_in_flight,
+            p.max_chunk_instances,
             p.prefer_lazy_depth,
             p.prefer_fifo_present,
             p.max_memory_allocation_count

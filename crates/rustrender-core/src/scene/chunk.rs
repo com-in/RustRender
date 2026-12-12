@@ -176,7 +176,9 @@ pub struct ChunkManager {
     vertex_arena: ChunkBufferArena,
     shared_quad_ibo: StaticGpuBuffer,
     max_quads_per_section: u32,
-    /// Dense array of active GPU sections (fast linear scan during frustum culling!)
+    /// SoA cold metadata + hot section coordinates for ultra-dense L1/L2 cache frustum culling
+    /// (crucial at 24-32 chunk PC render distances with 4,000-16,000 sections!).
+    sec_coords: Vec<[i32; 3]>,
     sections: Vec<GpuChunkSection>,
     slot_by_key: HashMap<(ChunkSectionPos, ChunkRenderLayer), usize>,
     pending_uploads: Vec<PendingChunkUpload>,
@@ -212,8 +214,9 @@ impl ChunkManager {
             ),
             shared_quad_ibo,
             max_quads_per_section: Self::MAX_SHARED_QUADS,
-            sections: Vec::with_capacity(2048),
-            slot_by_key: HashMap::with_capacity(2048),
+            sec_coords: Vec::with_capacity(4096),
+            sections: Vec::with_capacity(4096),
+            slot_by_key: HashMap::with_capacity(4096),
             pending_uploads: Vec::new(),
             pending_removals: Vec::new(),
             vis_solid: Vec::with_capacity(1024),
@@ -253,6 +256,7 @@ impl ChunkManager {
 
     fn remove_dense(&mut self, key: (ChunkSectionPos, ChunkRenderLayer)) {
         if let Some(idx) = self.slot_by_key.remove(&key) {
+            self.sec_coords.swap_remove(idx);
             let removed = self.sections.swap_remove(idx);
             self.vertex_arena.free(removed.vb_alloc);
             if idx < self.sections.len() {
@@ -320,6 +324,8 @@ impl ChunkManager {
             let dense_idx = self.sections.len();
             let dir_sum: u32 = upload.face_quad_counts.iter().sum();
             let has_directional_buckets = dir_sum == quad_count && dir_sum > 0;
+            self.sec_coords
+                .push([upload.pos.x, upload.pos.y, upload.pos.z]);
             self.sections.push(GpuChunkSection {
                 pos: upload.pos,
                 layer: upload.layer,
@@ -380,11 +386,11 @@ impl ChunkManager {
         let cy = camera_pos.y;
         let cz = camera_pos.z;
 
-        // Cache-hot linear scan over contiguous dense Vec (zero HashMap pointer chasing!)
-        for (idx, sec) in self.sections.iter().enumerate() {
-            let rx = (sec.pos.x * 16) as f64 - cx;
-            let ry = (sec.pos.y * 16) as f64 - cy;
-            let rz = (sec.pos.z * 16) as f64 - cz;
+        // Pure SoA hot scan: only reads 12 bytes/section ([sx, sy, sz]) for 5.3x better L1 cache density!
+        for (idx, &[sx, sy, sz]) in self.sec_coords.iter().enumerate() {
+            let rx = (sx * 16) as f64 - cx;
+            let ry = (sy * 16) as f64 - cy;
+            let rz = (sz * 16) as f64 - cz;
             let min = Vec3::new(rx as f32, ry as f32, rz as f32);
             let max = min + Vec3::splat(16.0);
 
@@ -393,6 +399,7 @@ impl ChunkManager {
                 continue;
             }
 
+            let sec = unsafe { self.sections.get_unchecked(idx) };
             let center = min + Vec3::splat(8.0);
             let dist_sq = center.length_squared();
             let slab_idx = sec.vb_alloc.slab_index as u32;
@@ -414,6 +421,7 @@ impl ChunkManager {
         self.vis_translucent
             .sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.total_cmp(&a.1)));
 
+        let max_instances = per_frame.max_chunk_instances;
         let origins = per_frame.origins_slice_mut(frame_index);
         let indirects = per_frame.indirect_slice_mut(frame_index);
         let mut cursor = 0usize;
@@ -466,7 +474,7 @@ impl ChunkManager {
                             }
                             run_quads += q;
                         } else if run_quads > 0 {
-                            if cursor < PerFrameGpuArena::MAX_CHUNK_INSTANCES {
+                            if cursor < max_instances {
                                 origins[cursor] = [rel_x, rel_y, rel_z, 0.0];
                                 indirects[cursor] = vk::DrawIndexedIndirectCommand {
                                     index_count: run_quads * 6,
@@ -483,7 +491,7 @@ impl ChunkManager {
                         }
                         quad_off += q;
                     }
-                    if run_quads > 0 && cursor < PerFrameGpuArena::MAX_CHUNK_INSTANCES {
+                    if run_quads > 0 && cursor < max_instances {
                         origins[cursor] = [rel_x, rel_y, rel_z, 0.0];
                         indirects[cursor] = vk::DrawIndexedIndirectCommand {
                             index_count: run_quads * 6,
@@ -497,7 +505,7 @@ impl ChunkManager {
                         batch_count += 1;
                     }
                 } else {
-                    if cursor >= PerFrameGpuArena::MAX_CHUNK_INSTANCES {
+                    if cursor >= max_instances {
                         break;
                     }
                     origins[cursor] = [rel_x, rel_y, rel_z, 0.0];
@@ -636,6 +644,7 @@ impl ChunkManager {
     }
 
     pub unsafe fn destroy(&mut self, device: &ash::Device) {
+        self.sec_coords.clear();
         self.sections.clear();
         self.slot_by_key.clear();
         self.vertex_arena.destroy(device);

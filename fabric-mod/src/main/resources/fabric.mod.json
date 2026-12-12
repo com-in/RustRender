@@ -3,7 +3,7 @@
   "id": "rustrender",
   "version": "${version}",
   "name": "RustRender",
-  "description": "Mobile-first Rust + Vulkan native renderer for Minecraft Java Edition (Fabric 1.21.1, Android ARM64 Adreno/Mali & PojavLauncher optimized).",
+  "description": "High-performance cross-platform Rust + Vulkan native renderer for Minecraft Java Edition (Fabric 1.21.1 — optimized for PC Windows/Linux NVIDIA/AMD/Intel & Android ARM64 Adreno/Mali).",
   "authors": ["RustRender Contributors"],
   "contact": {},
   "license": "MIT",

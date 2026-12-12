@@ -575,6 +575,7 @@ pub struct PerFrameGpuArena {
     pub memory: vk::DeviceMemory,
     mapped_ptr: NonNull<u8>,
     pub frames_in_flight: usize,
+    pub max_chunk_instances: usize,
     pub slot_stride: u64,
     pub ubo_size: u64,
     pub origins_rel_offset: u64,
@@ -587,10 +588,9 @@ unsafe impl Send for PerFrameGpuArena {}
 unsafe impl Sync for PerFrameGpuArena {}
 
 impl PerFrameGpuArena {
-    pub const MAX_CHUNK_INSTANCES: usize = 4096;
-
     pub fn new(dev: &VkDeviceContext, frames_in_flight: usize) -> Result<Self, RenderError> {
         let frames = frames_in_flight.max(1);
+        let max_chunk_instances = dev.profile.max_chunk_instances.max(4096);
         let align = dev
             .profile
             .min_ubo_alignment
@@ -599,9 +599,10 @@ impl PerFrameGpuArena {
 
         let ubo_size = 256u64;
         let origins_rel_offset = align_up(ubo_size, align);
-        let origins_size = (Self::MAX_CHUNK_INSTANCES * 16) as u64;
+        let origins_size = (max_chunk_instances * 16) as u64;
         let indirect_rel_offset = align_up(origins_rel_offset + origins_size, align);
-        let indirect_size = (Self::MAX_CHUNK_INSTANCES * std::mem::size_of::<vk::DrawIndexedIndirectCommand>()) as u64;
+        let indirect_size =
+            (max_chunk_instances * std::mem::size_of::<vk::DrawIndexedIndirectCommand>()) as u64;
         let slot_stride = align_up(indirect_rel_offset + indirect_size, align);
         let total_size = slot_stride * frames as u64;
 
@@ -647,6 +648,7 @@ impl PerFrameGpuArena {
             memory,
             mapped_ptr,
             frames_in_flight: frames,
+            max_chunk_instances,
             slot_stride,
             ubo_size,
             origins_rel_offset,
@@ -687,7 +689,7 @@ impl PerFrameGpuArena {
         unsafe {
             std::slice::from_raw_parts_mut(
                 self.mapped_ptr.as_ptr().add(off) as *mut [f32; 4],
-                Self::MAX_CHUNK_INSTANCES,
+                self.max_chunk_instances,
             )
         }
     }
@@ -698,7 +700,7 @@ impl PerFrameGpuArena {
         unsafe {
             std::slice::from_raw_parts_mut(
                 self.mapped_ptr.as_ptr().add(off) as *mut vk::DrawIndexedIndirectCommand,
-                Self::MAX_CHUNK_INSTANCES,
+                self.max_chunk_instances,
             )
         }
     }

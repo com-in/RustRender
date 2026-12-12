@@ -102,12 +102,21 @@ fn write_ppm(path: &str, width: u32, height: u32, rgba: &[u8]) -> std::io::Resul
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
+    let pc_stress = std::env::args().any(|a| a == "--pc-stress");
+    let (width, height, grid_xz, grid_y, entity_count, particle_count) = if pc_stress {
+        (1920u32, 1080u32, 24i32, 3i32, 256usize, 1024u32)
+    } else {
+        (1280u32, 720u32, 16i32, 3i32, 64usize, 256u32)
+    };
+
     println!("==================================================================");
-    println!("  RustRender — Mobile-First Vulkan Renderer Verification & Bench  ");
+    if pc_stress {
+        println!("  RustRender v0.3 — PC High-Render-Distance Stress Bench (1080p)  ");
+    } else {
+        println!("  RustRender v0.3 — Unified PC + Mobile Vulkan Bench (720p)       ");
+    }
     println!("==================================================================");
 
-    let width = 1280u32;
-    let height = 720u32;
     let cache_path = PathBuf::from("target/rustrender_pipeline_cache.bin");
 
     let mut renderer = RustRenderer::new(
@@ -124,19 +133,18 @@ fn main() {
 
     let prof = renderer.gpu_profile().clone();
     println!(
-        "[GPU] {} | Vendor: {} | TBDR: {} | LazyDepth: {} | MaxAllocs: {}",
+        "[GPU] {} | Tier: {} | FramesInFlight: {} | MaxChunks: {} | Aniso: {}x | LazyDepth: {}",
         prof.device_name,
-        prof.vendor.as_str(),
-        prof.is_tbdr,
-        prof.prefer_lazy_depth,
-        prof.max_memory_allocation_count
+        prof.tier.as_str(),
+        prof.max_frames_in_flight,
+        prof.max_chunk_instances,
+        prof.max_anisotropy,
+        prof.prefer_lazy_depth
     );
 
     // -------------------------------------------------------------------------
-    // Benchmark 1: Chunk Section Generation & Greedy Meshing (512 sections)
+    // Benchmark 1: Chunk Section Generation & Greedy Meshing
     // -------------------------------------------------------------------------
-    let grid_xz = 16i32; // 16x16 chunks
-    let grid_y = 3i32;   // 3 vertical sections (48 blocks tall, covers mountain peaks) -> 768 sections
     let mut coords = Vec::with_capacity((grid_xz * grid_xz * grid_y) as usize);
     let mut sections = Vec::with_capacity(coords.capacity());
     for sy in 0..grid_y {
@@ -188,9 +196,9 @@ fn main() {
     // Benchmark 2: Full Multi-Pass Vulkan Frame Loop (200 frames, 1280x720)
     // -------------------------------------------------------------------------
     let (entity_verts, entity_inds) = build_demo_entity_cube([0.0, 0.0, 0.0], 0.45);
-    let mut particle_verts = Vec::with_capacity(256 * 4);
-    let mut particle_inds = Vec::with_capacity(256 * 6);
-    for i in 0..256u32 {
+    let mut particle_verts = Vec::with_capacity((particle_count * 4) as usize);
+    let mut particle_inds = Vec::with_capacity((particle_count * 6) as usize);
+    for i in 0..particle_count {
         let angle = i as f32 * 0.37;
         let radius = 4.0 + (i % 24) as f32 * 0.9;
         let px = angle.cos() * radius;
@@ -221,10 +229,11 @@ fn main() {
 
         renderer.begin_frame();
 
-        // Submit 64 entities across the scene
-        for e in 0..64 {
-            let ex = ((e % 8) as f32 - 3.5) * 4.5;
-            let ez = ((e / 8) as f32 - 3.5) * 4.5;
+        // Submit entities (all coalesced into 1 single GPU draw call!)
+        let side = (entity_count as f32).sqrt().ceil() as usize;
+        for e in 0..entity_count {
+            let ex = ((e % side) as f32 - (side as f32 * 0.5)) * 4.5;
+            let ez = ((e / side) as f32 - (side as f32 * 0.5)) * 4.5;
             let ey = -14.0 + (t * 2.0 + e as f32).sin() * 0.6;
             renderer.submit_entity_batch(
                 TEX_DEFAULT_WHITE,

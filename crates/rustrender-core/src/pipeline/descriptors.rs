@@ -114,6 +114,9 @@ impl DescriptorSystem {
         }
         .map_err(|e| RenderError::Vulkan("vkCreateDescriptorSetLayout(gui)", e))?;
 
+        let use_aniso = !dev.profile.is_tbdr
+            && dev.profile.supports_sampler_anisotropy
+            && dev.profile.max_anisotropy > 1.0;
         let nearest_info = vk::SamplerCreateInfo::default()
             .mag_filter(vk::Filter::NEAREST)
             .min_filter(vk::Filter::NEAREST)
@@ -121,7 +124,8 @@ impl DescriptorSystem {
             .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
             .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
             .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-            .anisotropy_enable(false)
+            .anisotropy_enable(use_aniso)
+            .max_anisotropy(if use_aniso { dev.profile.max_anisotropy } else { 1.0 })
             .max_lod(vk::LOD_CLAMP_NONE);
         let nearest_sampler = unsafe { dev.device.create_sampler(&nearest_info, None) }
             .map_err(|e| RenderError::Vulkan("vkCreateSampler(nearest)", e))?;
