@@ -46,6 +46,8 @@ public final class RustRenderNeoForgeMod {
             return;
         }
 
+        // NeoForge constructs @Mod AFTER Window.<init> on a worker thread, so initialize the Rust MDI backend right here!
+        RustRenderBackend.getInstance().ensureInitialized();
         SodiumCompat.initializeTakeoverIfPresent();
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

@@ -29,7 +29,10 @@ public final class RustRenderBackend {
 
     private final ChunkRenderBridge chunkBridge = new ChunkRenderBridge();
     private final TerrainMdiRenderer terrainMdi = new TerrainMdiRenderer();
-    private boolean initialized = false;
+    private volatile boolean initialized = false;
+    private volatile long capturedWindow = 0L;
+    private volatile int capturedWidth = 1280;
+    private volatile int capturedHeight = 720;
 
     public volatile float lastFps;
     public volatile float lastAvgMs;
@@ -69,13 +72,25 @@ public final class RustRenderBackend {
         return chunkBridge;
     }
 
+    public void recordWindow(long glfwWindow, int width, int height) {
+        this.capturedWindow = glfwWindow;
+        if (width > 0) this.capturedWidth = width;
+        if (height > 0) this.capturedHeight = height;
+    }
+
+    public void ensureInitialized() {
+        if (!initialized && RustRenderNeoForgeMod.isEnabled()) {
+            initialize(this.capturedWindow, this.capturedWidth, this.capturedHeight);
+        }
+    }
+
     public synchronized void initialize(long glfwWindow, int width, int height) {
         if (initialized || !RustRenderNeoForgeMod.isEnabled()) return;
         terrainMdi.ensureNativeCreated();
 
         boolean wantDirectVkSwapchain = NativeLoader.isAndroidEnvironment()
                 || Boolean.getBoolean("rustrender.vkSwapchain");
-        if (wantDirectVkSwapchain) {
+        if (wantDirectVkSwapchain && glfwWindow != 0L) {
             Path runDir = Minecraft.getInstance().gameDirectory.toPath();
             String cachePath = runDir.resolve("rustrender_vk_pipeline_cache.bin").toAbsolutePath().toString();
 

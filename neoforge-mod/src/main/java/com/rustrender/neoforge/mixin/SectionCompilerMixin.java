@@ -8,12 +8,14 @@ import com.rustrender.neoforge.render.RustRenderBackend;
 import com.rustrender.neoforge.render.TerrainMdiRenderer;
 import java.nio.ByteBuffer;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.SectionPos;
+import net.neoforged.neoforge.client.event.AddSectionGeometryEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,18 +23,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(SectionCompiler.class)
 public abstract class SectionCompilerMixin {
-    @Inject(method = "compile", at = @At("RETURN"))
+    /**
+     * Hooks NeoForge's 5-argument compile(...) overload (which both RebuildTask and the 4-arg vanilla wrapper call).
+     */
+    @Inject(
+            method = "compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderChunkRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;Ljava/util/List;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;",
+            at = @At("RETURN"))
     private void rustrender$onCompileSectionReturn(
             SectionPos sectionPos,
             RenderChunkRegion region,
             VertexSorting vertexSorting,
             SectionBufferBuilderPack buffers,
+            List<AddSectionGeometryEvent.AdditionalSectionRenderer> additionalRenderers,
             CallbackInfoReturnable<SectionCompiler.Results> cir) {
-        if (!RustRenderNeoForgeMod.isActive() || SodiumCompat.isTakeoverActive()) return;
+        if (!RustRenderNeoForgeMod.isEnabled() || SodiumCompat.isTakeoverActive()) return;
+        RustRenderBackend backend = RustRenderBackend.getInstance();
+        if (!backend.isInitialized()) {
+            backend.ensureInitialized();
+        }
+        if (!backend.isInitialized()) return;
+
         SectionCompiler.Results res = cir.getReturnValue();
         if (res == null) return;
 
-        RustRenderBackend backend = RustRenderBackend.getInstance();
         int sx = sectionPos.x();
         int sy = sectionPos.y();
         int sz = sectionPos.z();

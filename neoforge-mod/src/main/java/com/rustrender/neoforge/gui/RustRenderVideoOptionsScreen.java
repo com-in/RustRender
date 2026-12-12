@@ -347,9 +347,10 @@ public final class RustRenderVideoOptionsScreen extends Screen {
             } else {
                 ctx.drawString(this.font, "硬件与引擎状态", textX, 76, 0xFF7DD3FC, true);
                 RustRenderBackend b = RustRenderBackend.getInstance();
-                ctx.drawString(this.font, "Vulkan: " + (b.isInitialized() ? "运行中" : "待机"), textX, 96, 0xFF4ADE80, true);
-                ctx.drawString(this.font, String.format("FPS: %.0f (1%% Low: %.0f)", b.lastFps, b.lastOnePctLowFps), textX, 112, 0xFFE2E8F0, true);
-                ctx.drawString(this.font, String.format("P99: %.2fms | VRAM: %.1fMB", b.lastP99Ms, b.lastVramMb), textX, 128, 0xFFE2E8F0, true);
+                var mdi = b.terrainMdi();
+                ctx.drawString(this.font, "Rust MDI: " + (b.isInitialized() ? "运行中 (16B)" : "待机"), textX, 96, 0xFF4ADE80, true);
+                ctx.drawString(this.font, String.format("FPS: %d | Arena: %.1fMB", Minecraft.getInstance().getFps(), mdi.lastArenaUsedMb), textX, 112, 0xFFE2E8F0, true);
+                ctx.drawString(this.font, String.format("Sec: %d/%d | Cmds: %d", mdi.lastDrawnSections, mdi.lastDrawnSections + mdi.lastCulledSections, mdi.lastDrawCommands), textX, 128, 0xFFE2E8F0, true);
                 int wy = 150;
                 for (FormattedCharSequence line : this.font.split(Component.literal("悬停左侧任意选项可查看详细说明与性能影响。"), maxW)) {
                     ctx.drawString(this.font, line, textX, wy, 0xFF94A3B8, true);

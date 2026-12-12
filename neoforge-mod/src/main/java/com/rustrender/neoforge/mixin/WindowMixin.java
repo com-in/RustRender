@@ -24,8 +24,10 @@ public abstract class WindowMixin {
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void rustrender$onInit(CallbackInfo ci) {
+        RustRenderBackend backend = RustRenderBackend.getInstance();
+        backend.recordWindow(this.window, this.framebufferWidth, this.framebufferHeight);
         if (RustRenderNeoForgeMod.isEnabled()) {
-            RustRenderBackend.getInstance().initialize(this.window, this.framebufferWidth, this.framebufferHeight);
+            backend.ensureInitialized();
         }
     }
 

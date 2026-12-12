@@ -1,6 +1,7 @@
 package com.rustrender.neoforge.mixin;
 
 import com.rustrender.neoforge.RustRenderNeoForgeMod;
+import com.rustrender.neoforge.bench.RealGameBench;
 import com.rustrender.neoforge.render.RustRenderBackend;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
@@ -13,8 +14,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class GameRendererMixin {
     @Inject(method = "render", at = @At("HEAD"))
     private void rustrender$beginFrame(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
-        if (RustRenderNeoForgeMod.isActive()) {
-            RustRenderBackend.getInstance().beginFrame();
+        if (RustRenderNeoForgeMod.isEnabled()) {
+            RustRenderBackend backend = RustRenderBackend.getInstance();
+            if (!backend.isInitialized()) {
+                backend.ensureInitialized();
+            }
+            if (backend.isInitialized()) {
+                backend.beginFrame();
+            }
         }
     }
 
@@ -22,6 +29,9 @@ public abstract class GameRendererMixin {
     private void rustrender$endFrame(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
         if (RustRenderNeoForgeMod.isActive()) {
             RustRenderBackend.getInstance().endFrameAndPresent();
+        }
+        if (RealGameBench.ENABLED) {
+            RealGameBench.onFrameEnd();
         }
     }
 }
