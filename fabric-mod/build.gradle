@@ -10,18 +10,21 @@ base {
     archivesName = project.archives_base_name
 }
 
+def isWindows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+def localMcLibs = isWindows ? new File("D:\\PCL2\\.minecraft\\libraries") : null
+
 repositories {
-    if (file("D:/PCL2/.minecraft/libraries").exists()) {
+    if (localMcLibs != null && localMcLibs.exists()) {
         maven {
             name = "LocalMinecraftLibraries"
-            url = uri("file:///D:/PCL2/.minecraft/libraries")
+            url = localMcLibs.toURI()
         }
     }
     mavenCentral()
 }
 
 loom {
-    if (file("D:/PCL2/.minecraft/libraries").exists()) {
+    if (localMcLibs != null && localMcLibs.exists()) {
         clientOnlyMinecraftJar()
     }
 }
