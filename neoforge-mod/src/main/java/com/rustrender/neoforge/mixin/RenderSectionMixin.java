@@ -32,6 +32,14 @@ public abstract class RenderSectionMixin {
         rustrender$hasOrigin = true;
     }
 
+    @Inject(method = "reset", at = @At("HEAD"))
+    private void rustrender$onReset(CallbackInfo ci) {
+        if (rustrender$hasOrigin && RustRenderNeoForgeMod.isActive()) {
+            RustRenderBackend.getInstance().terrainMdi().removeSection(
+                    this.origin.getX() >> 4, this.origin.getY() >> 4, this.origin.getZ() >> 4);
+        }
+    }
+
     @Inject(method = "releaseBuffers", at = @At("HEAD"))
     private void rustrender$onRelease(CallbackInfo ci) {
         if (rustrender$hasOrigin && RustRenderNeoForgeMod.isActive()) {

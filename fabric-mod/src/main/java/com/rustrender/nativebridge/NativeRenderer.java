@@ -139,6 +139,8 @@ public final class NativeRenderer {
     public static native void nativeMdiSetVisibleSections(long mdiHandle, long packedXyzPtr, int sectionCount);
     public static native int nativeMdiDrainUploads(
             long mdiHandle, long persistentArenaPtr, long arenaByteCapacity, long fallbackMetaPtr, int maxUploads);
+    public static native int nativeMdiEvictOutOfRange(
+            long mdiHandle, double camX, double camY, double camZ, double maxHorizDist);
     public static native long nativeMdiGetLayerRevision(long mdiHandle, int layerId);
     public static native int nativeMdiBuildDraws(
             long mdiHandle, int layerId,

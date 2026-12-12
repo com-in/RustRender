@@ -128,6 +128,23 @@ pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeMdi
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeMdiEvictOutOfRange(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    cam_x: jdouble,
+    cam_y: jdouble,
+    cam_z: jdouble,
+    max_horiz_dist: jdouble,
+) -> jint {
+    if handle == 0 {
+        return 0;
+    }
+    let engine = unsafe { &*(handle as *const TerrainMdiEngine) };
+    engine.evict_out_of_range(cam_x, cam_y, cam_z, max_horiz_dist) as jint
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeMdiGetLayerRevision(
     _env: JNIEnv,
     _class: JClass,

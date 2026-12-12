@@ -13,6 +13,7 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.nio.ShortBuffer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.core.BlockPos;
@@ -38,10 +39,11 @@ import org.lwjgl.system.MemoryUtil;
  * RustRender v0.5.3 Real-Game Unified Terrain Multi-Draw Indirect (MDI) Renderer for NeoForge 1.21.1.
  */
 public final class TerrainMdiRenderer {
-    private static final int ARENA_CAPACITY_QUADS = 1_572_864;
+    // 4,194,304 quads * 64 bytes/quad = 256 MiB GPU-local arena (supports 32-chunk dense lush-cave worlds!)
+    private static final int ARENA_CAPACITY_QUADS = 4_194_304;
     private static final long ARENA_CAPACITY_BYTES = (long) ARENA_CAPACITY_QUADS * 64L;
     private static final int SHARED_IBO_QUADS = 16_384;
-    private static final int MAX_DRAWS_PER_LAYER = 8_192;
+    private static final int MAX_DRAWS_PER_LAYER = 32_768;
     private static final int MAX_UPLOADS_PER_DRAIN = 512;
     private static final int MAX_VISIBLE_SECTIONS = 16_384;
     private static final int LAYER_SLOTS = 5;
@@ -135,7 +137,8 @@ public final class TerrainMdiRenderer {
     public synchronized void ensureNativeCreated() {
         if (mdiHandle == 0L && RustRenderNeoForgeMod.isEnabled()) {
             mdiHandle = NativeRenderer.nativeMdiCreate(ARENA_CAPACITY_QUADS);
-            RustRenderNeoForgeMod.LOGGER.info("[RustRender MDI] Created 16B-compact native Rust terrain arena (96 MiB)");
+            RustRenderNeoForgeMod.LOGGER.info("[RustRender MDI] Created 16B-compact native Rust terrain arena ({} MiB)",
+                    ARENA_CAPACITY_BYTES / (1024 * 1024));
         }
     }
 
@@ -179,14 +182,10 @@ public final class TerrainMdiRenderer {
     public void syncVisibleSections(ObjectArrayList<SectionRenderDispatcher.RenderSection> visibleSections) {
         if (mdiHandle == 0L || visibleSections == null) return;
         int n = Math.min(visibleSections.size(), MAX_VISIBLE_SECTIONS);
-        int hash = n * 31;
-        if (n > 0) {
-            BlockPos p0 = visibleSections.get(0).getOrigin();
-            BlockPos pm = visibleSections.get(n >> 1).getOrigin();
-            BlockPos pl = visibleSections.get(n - 1).getOrigin();
-            hash = hash * 31 + p0.hashCode();
-            hash = hash * 31 + pm.hashCode();
-            hash = hash * 31 + pl.hashCode();
+        int hash = n;
+        for (int i = 0; i < n; i++) {
+            BlockPos org = visibleSections.get(i).getOrigin();
+            hash = hash * 31 + org.getX() + org.getY() * 17 + org.getZ() * 257;
         }
         if (n == lastVisibleCount && hash == lastVisibleHash) return;
         lastVisibleCount = n;
@@ -321,20 +320,39 @@ public final class TerrainMdiRenderer {
         }
     }
 
-    private void drainPendingUploadsOncePerFrame() {
-        if (uploadsDrainedFrame == frameSeq || mdiHandle == 0L) return;
-        uploadsDrainedFrame = frameSeq;
+    private void drainPendingUploadsOncePerFrame(double camX, double camY, double camZ) {
+        if (mdiHandle == 0L) return;
 
-        int count = NativeRenderer.nativeMdiDrainUploads(
-                mdiHandle, 0L, ARENA_CAPACITY_BYTES, uploadMetaPtr, MAX_UPLOADS_PER_DRAIN);
-        if (count > 0) {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arenaVboId);
+        // Every 60 frames (once per frame), evict stale sections beyond (renderDistance + 5) chunks!
+        if (uploadsDrainedFrame != frameSeq) {
+            uploadsDrainedFrame = frameSeq;
+            if ((frameSeq % 60L) == 0L) {
+                Minecraft mc = Minecraft.getInstance();
+                int rd = (mc != null && mc.options != null) ? mc.options.renderDistance().get() : 16;
+                double maxDist = (rd + 5) * 16.0;
+                NativeRenderer.nativeMdiEvictOutOfRange(mdiHandle, camX, camY, camZ, maxDist);
+            }
+        }
+
+        // Always drain any pending worker-thread uploads before drawing this layer (lock-free atomic fast-path!)
+        boolean bound = false;
+        while (true) {
+            int count = NativeRenderer.nativeMdiDrainUploads(
+                    mdiHandle, 0L, ARENA_CAPACITY_BYTES, uploadMetaPtr, MAX_UPLOADS_PER_DRAIN);
+            if (count <= 0) break;
+            if (!bound) {
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arenaVboId);
+                bound = true;
+            }
             for (int i = 0; i < count; i++) {
                 long dstOff = uploadMetaBuf.get(i * 3);
                 long srcPtr = uploadMetaBuf.get(i * 3 + 1);
                 long byteLen = uploadMetaBuf.get(i * 3 + 2);
                 GL15.nglBufferSubData(GL15.GL_ARRAY_BUFFER, dstOff, byteLen, srcPtr);
             }
+            if (count < MAX_UPLOADS_PER_DRAIN) break;
+        }
+        if (bound) {
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         }
     }
@@ -352,7 +370,7 @@ public final class TerrainMdiRenderer {
         ensureGlInitialized();
         if (!supported) return false;
 
-        drainPendingUploadsOncePerFrame();
+        drainPendingUploadsOncePerFrame(camX, camY, camZ);
 
         if (anchorX == Integer.MIN_VALUE
                 || Math.abs(camX - anchorX) > 128.0
@@ -366,9 +384,12 @@ public final class TerrainMdiRenderer {
         int camCellX = ((int) Math.floor(camX)) >> 1;
         int camCellY = ((int) Math.floor(camY)) >> 1;
         int camCellZ = ((int) Math.floor(camZ)) >> 1;
-        int lookHash = Math.round(modelView.m02() * 32.0f) * 961
-                + Math.round(modelView.m12() * 32.0f) * 31
-                + Math.round(modelView.m22() * 32.0f);
+        // Full 3D orientation hash (forward + right vectors) so looking straight down + spinning ALWAYS refreshes!
+        int lookHash = Math.round(modelView.m02() * 32.0f) * 29791
+                + Math.round(modelView.m12() * 32.0f) * 961
+                + Math.round(modelView.m22() * 32.0f) * 31
+                + Math.round(modelView.m00() * 32.0f) * 7
+                + Math.round(modelView.m20() * 32.0f);
 
         long rev = NativeRenderer.nativeMdiGetLayerRevision(mdiHandle, layerId);
         boolean cacheHit = hasMdi

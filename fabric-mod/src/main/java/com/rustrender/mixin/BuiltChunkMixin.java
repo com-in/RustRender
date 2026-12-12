@@ -35,6 +35,14 @@ public abstract class BuiltChunkMixin {
         rustrender$hasOrigin = true;
     }
 
+    @Inject(method = "clear", at = @At("HEAD"))
+    private void rustrender$onClear(CallbackInfo ci) {
+        if (rustrender$hasOrigin && RustRenderMod.isActive()) {
+            RustRenderBackend.getInstance().terrainMdi().removeSection(
+                    this.origin.getX() >> 4, this.origin.getY() >> 4, this.origin.getZ() >> 4);
+        }
+    }
+
     @Inject(method = "delete", at = @At("HEAD"))
     private void rustrender$onDelete(CallbackInfo ci) {
         if (rustrender$hasOrigin && RustRenderMod.isActive()) {

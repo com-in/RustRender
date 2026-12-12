@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 /// Maximum quads in a single indirect draw command (matches 16,384-quad 192 KiB L2-cached UINT16 IBO).
@@ -238,6 +239,7 @@ struct EngineState {
     layers: [LayerSoA; LAYER_COUNT],
     layer_versions: [u64; LAYER_COUNT],
     visible_version: u64,
+    last_cam_pos: [f64; 3],
     pending_uploads: Vec<PendingUpload>,
     /// Retained until next drain call so fallback `glBufferSubData` can read `src_ptr` safely.
     in_flight_uploads: Vec<PendingUpload>,
@@ -253,12 +255,14 @@ struct EngineState {
 /// Thread-safe Rust native Terrain Multi-Draw Indirect engine shared by Fabric & NeoForge.
 pub struct TerrainMdiEngine {
     state: Mutex<EngineState>,
+    has_pending: AtomicBool,
 }
 
 impl TerrainMdiEngine {
     pub fn new(capacity_quads: u32) -> Self {
         let cap = capacity_quads.max(65_536);
         Self {
+            has_pending: AtomicBool::new(false),
             state: Mutex::new(EngineState {
                 allocator: QuadArenaAllocator::new(cap),
                 layers: [
@@ -270,6 +274,7 @@ impl TerrainMdiEngine {
                 ],
                 layer_versions: [1; LAYER_COUNT],
                 visible_version: 1,
+                last_cam_pos: [0.0; 3],
                 pending_uploads: Vec::with_capacity(256),
                 in_flight_uploads: Vec::with_capacity(256),
                 deferred_frees: [Vec::new(), Vec::new(), Vec::new(), Vec::new()],
@@ -278,6 +283,38 @@ impl TerrainMdiEngine {
                 visible_scratch: Vec::with_capacity(4096),
             }),
         }
+    }
+
+    /// Garbage-collects stale sections beyond `max_horiz_dist_blocks` from the camera
+    /// (catches async worker finishes after chunk unload / fast creative flying).
+    pub fn evict_out_of_range(&self, cam_x: f64, cam_y: f64, cam_z: f64, max_horiz_dist_blocks: f64) -> u32 {
+        let mut st = self.state.lock().unwrap();
+        st.last_cam_pos = [cam_x, cam_y, cam_z];
+        let max_d2 = max_horiz_dist_blocks * max_horiz_dist_blocks;
+        let ring = st.free_ring_idx;
+        let mut evicted = 0u32;
+
+        for l in 0..LAYER_COUNT {
+            let mut to_remove: Vec<(i32, i32, i32)> = Vec::new();
+            for i in 0..st.layers[l].origins.len() {
+                let org = st.layers[l].origins[i];
+                let dx = (org[0] as f64 + 8.0) - cam_x;
+                let dz = (org[2] as f64 + 8.0) - cam_z;
+                if dx * dx + dz * dz > max_d2 {
+                    to_remove.push(st.layers[l].keys[i]);
+                }
+            }
+            if !to_remove.is_empty() {
+                for key in to_remove {
+                    if let Some(span) = st.layers[l].remove(key) {
+                        st.deferred_frees[ring].push(span);
+                        evicted += 1;
+                    }
+                }
+                st.layer_versions[l] = st.layer_versions[l].wrapping_add(1);
+            }
+        }
+        evicted
     }
 
     /// Returns a monotonic version token combining visibility + layer geometry revisions.
@@ -394,13 +431,54 @@ impl TerrainMdiEngine {
             packed = dst;
         }
 
-        // --- SHORT CRITICAL SECTION: ARENA ALLOC + QUEUE UPLOAD ---
+        // --- SHORT CRITICAL SECTION: ARENA ALLOC (WITH AUTOMATIC FARTHEST-SECTION EVICTION) + QUEUE UPLOAD ---
         let mut st = self.state.lock().unwrap();
         let ring = st.free_ring_idx;
         if let Some(span) = st.layers[layer_id].remove(key) {
             st.deferred_frees[ring].push(span);
         }
-        let Some(arena_off) = st.allocator.alloc(quad_count) else {
+        let mut alloc_opt = st.allocator.alloc(quad_count);
+        if alloc_opt.is_none() {
+            // Reclaim all deferred frees immediately under memory pressure
+            let EngineState { ref mut deferred_frees, ref mut allocator, .. } = *st;
+            for q in deferred_frees.iter_mut() {
+                for (off, len) in q.drain(..) {
+                    allocator.free(off, len);
+                }
+            }
+            alloc_opt = st.allocator.alloc(quad_count);
+        }
+        if alloc_opt.is_none() {
+            // Still full: evict farthest sections from last_cam_pos until `quad_count` fits!
+            let [cx, cy, cz] = st.last_cam_pos;
+            let mut candidates: Vec<(i64, usize, (i32, i32, i32))> = Vec::new();
+            for l in 0..LAYER_COUNT {
+                for i in 0..st.layers[l].origins.len() {
+                    let k = st.layers[l].keys[i];
+                    if k == key {
+                        continue;
+                    }
+                    let org = st.layers[l].origins[i];
+                    let dx = (org[0] as f64 + 8.0) - cx;
+                    let dy = (org[1] as f64 + 8.0) - cy;
+                    let dz = (org[2] as f64 + 8.0) - cz;
+                    let d2 = (dx * dx + dy * dy + dz * dz) as i64;
+                    candidates.push((d2, l, k));
+                }
+            }
+            candidates.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+            for (_, l, evict_key) in candidates {
+                if let Some((off, len)) = st.layers[l].remove(evict_key) {
+                    st.allocator.free(off, len);
+                    st.layer_versions[l] = st.layer_versions[l].wrapping_add(1);
+                    alloc_opt = st.allocator.alloc(quad_count);
+                    if alloc_opt.is_some() {
+                        break;
+                    }
+                }
+            }
+        }
+        let Some(arena_off) = alloc_opt else {
             return -1;
         };
         st.layers[layer_id].upsert(key, arena_off, quad_count, bucket_offsets, bucket_counts);
@@ -409,6 +487,7 @@ impl TerrainMdiEngine {
             dst_byte_offset: (arena_off as u64) * (COMPACT_QUAD_BYTES as u64),
             data: packed,
         });
+        self.has_pending.store(true, Ordering::Release);
         quad_count as i32
     }
 
@@ -453,6 +532,9 @@ impl TerrainMdiEngine {
         fallback_meta: *mut UploadMeta,
         max_uploads: usize,
     ) -> usize {
+        if !self.has_pending.load(Ordering::Acquire) {
+            return 0;
+        }
         let mut st = self.state.lock().unwrap();
         // Advance deferred-free ring by 1 frame and reclaim spans freed 4 frames ago (GPU-safe!)
         st.free_ring_idx = (st.free_ring_idx + 1) & 3;
@@ -464,6 +546,7 @@ impl TerrainMdiEngine {
 
         st.in_flight_uploads.clear();
         if st.pending_uploads.is_empty() {
+            self.has_pending.store(false, Ordering::Release);
             return 0;
         }
 
@@ -480,10 +563,14 @@ impl TerrainMdiEngine {
                     );
                 }
             }
+            self.has_pending.store(false, Ordering::Release);
             count
         } else if !fallback_meta.is_null() && max_uploads > 0 {
             let take = st.pending_uploads.len().min(max_uploads);
             let drained: Vec<PendingUpload> = st.pending_uploads.drain(..take).collect();
+            if st.pending_uploads.is_empty() {
+                self.has_pending.store(false, Ordering::Release);
+            }
             st.in_flight_uploads = drained;
             for (i, up) in st.in_flight_uploads.iter().enumerate() {
                 *fallback_meta.add(i) = UploadMeta {
@@ -525,6 +612,7 @@ impl TerrainMdiEngine {
 
         let planes = extract_frustum_planes(mvp_col_major);
         let mut st = self.state.lock().unwrap();
+        st.last_cam_pos = [cam_x, cam_y, cam_z];
         let EngineState {
             ref allocator,
             ref layers,
@@ -561,30 +649,27 @@ impl TerrainMdiEngine {
             visible_scratch.clear();
 
             if !visible_sections.is_empty() {
-                // INTERSECT Minecraft's cave-occluded list WITH our exact Rust frustum AABB culler!
-                // (Vanilla's builtChunks uses an 8-block receded frustum that leaks ~20-30% extra off-screen sections!)
-                if sub_id <= 2 {
-                    for &key in visible_sections.iter() {
-                        if let Some(&idx) = layer.index_map.get(&key) {
-                            let org = layer.origins[idx];
-                            let min_x = (org[0] as f64 - cam_xf) as f32;
-                            let min_y = (org[1] as f64 - cam_yf) as f32;
-                            let min_z = (org[2] as f64 - cam_zf) as f32;
-                            if aabb_in_frustum(&planes, min_x, min_y, min_z, min_x + 16.0, min_y + 16.0, min_z + 16.0) {
-                                visible_scratch.push((0, idx as u32));
-                            }
-                        }
-                    }
+                // INTERSECT Minecraft's cave-occluded list WITH our Rust frustum culler.
+                // Never cull nearby sections (within 64 blocks) so rapid camera spins / looking straight down
+                // can NEVER drop a nearby chunk!
+                let iter_keys: Vec<(i32, i32, i32)> = if sub_id <= 2 {
+                    visible_sections.clone()
                 } else {
-                    for &key in visible_sections.iter().rev() {
-                        if let Some(&idx) = layer.index_map.get(&key) {
-                            let org = layer.origins[idx];
-                            let min_x = (org[0] as f64 - cam_xf) as f32;
-                            let min_y = (org[1] as f64 - cam_yf) as f32;
-                            let min_z = (org[2] as f64 - cam_zf) as f32;
-                            if aabb_in_frustum(&planes, min_x, min_y, min_z, min_x + 16.0, min_y + 16.0, min_z + 16.0) {
-                                visible_scratch.push((0, idx as u32));
-                            }
+                    visible_sections.iter().rev().copied().collect()
+                };
+                for key in iter_keys {
+                    if let Some(&idx) = layer.index_map.get(&key) {
+                        let org = layer.origins[idx];
+                        let min_x = (org[0] as f64 - cam_xf) as f32;
+                        let min_y = (org[1] as f64 - cam_yf) as f32;
+                        let min_z = (org[2] as f64 - cam_zf) as f32;
+                        let cx = min_x + 8.0;
+                        let cy = min_y + 8.0;
+                        let cz = min_z + 8.0;
+                        if cx * cx + cy * cy + cz * cz <= 4096.0
+                            || aabb_in_frustum(&planes, min_x, min_y, min_z, min_x + 16.0, min_y + 16.0, min_z + 16.0)
+                        {
+                            visible_scratch.push((0, idx as u32));
                         }
                     }
                 }
@@ -850,8 +935,8 @@ fn aabb_in_frustum(
         let px = if p[0] >= 0.0 { max_x } else { min_x };
         let py = if p[1] >= 0.0 { max_y } else { min_y };
         let pz = if p[2] >= 0.0 { max_z } else { min_z };
-        // Small 2.0-block margin absorbs <= 2-degree camera rotation without any edge pop-in
-        if p[0] * px + p[1] * py + p[2] * pz + p[3] < -2.0 {
+        // Generous 4.0-block margin prevents ANY edge/corner pop-in even during rapid camera spins
+        if p[0] * px + p[1] * py + p[2] * pz + p[3] < -4.0 {
             return false;
         }
     }
