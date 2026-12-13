@@ -1,6 +1,7 @@
 package com.rustrender.neoforge.mixin;
 
 import com.rustrender.neoforge.RustRenderNeoForgeMod;
+import com.rustrender.neoforge.bench.RealGameBench;
 import com.rustrender.neoforge.render.RustRenderBackend;
 import com.rustrender.neoforge.render.TerrainMdiRenderer;
 import net.minecraft.client.DeltaTracker;
@@ -17,9 +18,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class GuiMixin {
     @Unique private String rustrender$cachedHud = "RustRender Active";
     @Unique private long rustrender$lastUpdateMs = 0L;
+    @Unique private long rustrender$tGuiStart = 0L;
+
+    @Inject(method = "render", at = @At("HEAD"))
+    private void rustrender$preGui(GuiGraphics ctx, DeltaTracker deltaTracker, CallbackInfo ci) {
+        if (RealGameBench.ENABLED) rustrender$tGuiStart = System.nanoTime();
+    }
 
     @Inject(method = "render", at = @At("TAIL"))
     private void rustrender$renderHud(GuiGraphics ctx, DeltaTracker deltaTracker, CallbackInfo ci) {
+        if (RealGameBench.ENABLED) RealGameBench.addGuiRenderNs(System.nanoTime() - rustrender$tGuiStart);
         if (!RustRenderNeoForgeMod.isActive() || !RustRenderNeoForgeMod.isShowHudOverlay()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.options.hideGui || mc.getDebugOverlay().showDebugScreen()) return;

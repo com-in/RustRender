@@ -6,14 +6,18 @@ import com.rustrender.neoforge.render.RustRenderBackend;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
+    @Unique private long rustrender$tGameStart;
+
     @Inject(method = "render", at = @At("HEAD"))
     private void rustrender$beginFrame(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
+        if (RealGameBench.ENABLED) rustrender$tGameStart = System.nanoTime();
         if (RustRenderNeoForgeMod.isEnabled()) {
             RustRenderBackend backend = RustRenderBackend.getInstance();
             if (!backend.isInitialized()) {
@@ -31,6 +35,7 @@ public abstract class GameRendererMixin {
             RustRenderBackend.getInstance().endFrameAndPresent();
         }
         if (RealGameBench.ENABLED) {
+            RealGameBench.addGameRenderNs(System.nanoTime() - rustrender$tGameStart);
             RealGameBench.onFrameEnd();
         }
     }

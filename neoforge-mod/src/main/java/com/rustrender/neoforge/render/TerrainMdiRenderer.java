@@ -54,9 +54,14 @@ public final class TerrainMdiRenderer {
     private boolean hasMdi = false;
     private boolean useArbMdi = false;
 
-    private int vaoId = 0;
+    private final int[] vaos = new int[LAYER_SLOTS];
     private int arenaVboId = 0;
     private int sharedIboId = 0;
+
+    // Fast O(1) open-addressed visible section hash set (power-of-2, zero GC, used for entity/BE occlusion culling!)
+    private static final int VIS_SET_MASK = 32_767; // 32,768 slots
+    private final long[] visSectionKeys = new long[VIS_SET_MASK + 1];
+    private volatile boolean visSetPopulated = false;
 
     private final int[] indirectBos = new int[LAYER_SLOTS];
     private final int[] offsetVbos = new int[LAYER_SLOTS];
@@ -128,6 +133,9 @@ public final class TerrainMdiRenderer {
             uFogShape = GL20.glGetUniformLocation(prog, "uFogShape");
             uSampler0 = GL20.glGetUniformLocation(prog, "uSampler0");
             uSampler2 = GL20.glGetUniformLocation(prog, "uSampler2");
+            GlStateManager._glUseProgram(prog);
+            if (uSampler0 >= 0) GL20.glUniform1i(uSampler0, 0);
+            if (uSampler2 >= 0) GL20.glUniform1i(uSampler2, 2);
             uShaderParams = GL20.glGetUniformLocation(prog, "uShaderParams");
             uToneParams = GL20.glGetUniformLocation(prog, "uToneParams");
             uFallbackOffset = GL20.glGetUniformLocation(prog, "uFallbackOffset");
@@ -170,6 +178,8 @@ public final class TerrainMdiRenderer {
     public void clearAll() {
         lastVisibleCount = -1;
         lastVisibleHash = 0;
+        visSetPopulated = false;
+        java.util.Arrays.fill(visSectionKeys, Long.MIN_VALUE);
         for (int i = 0; i < LAYER_SLOTS; i++) {
             cachedRevs[i] = -1L;
             cachedDrawCounts[i] = 0;
@@ -177,6 +187,42 @@ public final class TerrainMdiRenderer {
         if (mdiHandle != 0L) {
             NativeRenderer.nativeMdiClearAll(mdiHandle);
         }
+    }
+
+    private static long packSecKey(int sx, int sy, int sz) {
+        return (((long) sx & 0x3FFFFFL) << 42) | (((long) sz & 0x3FFFFFL) << 20) | ((long) sy & 0xFFFFFL);
+    }
+
+    private void visSetInsert(long key) {
+        int slot = (int) ((key ^ (key >>> 32)) * 0x9E3779B97F4A7C15L >>> 49) & VIS_SET_MASK;
+        while (true) {
+            long cur = visSectionKeys[slot];
+            if (cur == Long.MIN_VALUE || cur == key) {
+                visSectionKeys[slot] = key;
+                return;
+            }
+            slot = (slot + 1) & VIS_SET_MASK;
+        }
+    }
+
+    private boolean visSetContains(long key) {
+        int slot = (int) ((key ^ (key >>> 32)) * 0x9E3779B97F4A7C15L >>> 49) & VIS_SET_MASK;
+        while (true) {
+            long cur = visSectionKeys[slot];
+            if (cur == key) return true;
+            if (cur == Long.MIN_VALUE) return false;
+            slot = (slot + 1) & VIS_SET_MASK;
+        }
+    }
+
+    /**
+     * O(1) cave-occlusion visibility check for entities & block entities (checks section + vertical neighbors).
+     */
+    public boolean isSectionVisibleForEntities(int sx, int sy, int sz) {
+        if (!visSetPopulated) return true;
+        return visSetContains(packSecKey(sx, sy, sz))
+                || visSetContains(packSecKey(sx, sy - 1, sz))
+                || visSetContains(packSecKey(sx, sy + 1, sz));
     }
 
     public void syncVisibleSections(ObjectArrayList<SectionRenderDispatcher.RenderSection> visibleSections) {
@@ -190,13 +236,20 @@ public final class TerrainMdiRenderer {
         if (n == lastVisibleCount && hash == lastVisibleHash) return;
         lastVisibleCount = n;
         lastVisibleHash = hash;
+
+        java.util.Arrays.fill(visSectionKeys, Long.MIN_VALUE);
         for (int i = 0; i < n; i++) {
             BlockPos org = visibleSections.get(i).getOrigin();
+            int sx = org.getX() >> 4;
+            int sy = org.getY() >> 4;
+            int sz = org.getZ() >> 4;
             int base = i * 3;
-            visibleCoordsBuf.put(base, org.getX() >> 4);
-            visibleCoordsBuf.put(base + 1, org.getY() >> 4);
-            visibleCoordsBuf.put(base + 2, org.getZ() >> 4);
+            visibleCoordsBuf.put(base, sx);
+            visibleCoordsBuf.put(base + 1, sy);
+            visibleCoordsBuf.put(base + 2, sz);
+            visSetInsert(packSecKey(sx, sy, sz));
         }
+        visSetPopulated = n > 0;
         NativeRenderer.nativeMdiSetVisibleSections(mdiHandle, visibleCoordsPtr, n);
     }
 
@@ -233,6 +286,7 @@ public final class TerrainMdiRenderer {
             fastCutoutUni.resolve(fastCutoutProg);
             shaderSolidUni.resolve(shaderSolidProg);
             shaderCutoutUni.resolve(shaderCutoutProg);
+            GlStateManager._glUseProgram(0);
 
             arenaVboId = GL15.glGenBuffers();
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arenaVboId);
@@ -282,28 +336,31 @@ public final class TerrainMdiRenderer {
                 }
             }
 
-            vaoId = GL30.glGenVertexArrays();
-            GlStateManager._glBindVertexArray(vaoId);
-            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, sharedIboId);
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arenaVboId);
+            // Pre-bake 1 dedicated VAO per layer so renderLayer NEVER calls glVertexAttribPointer!
+            for (int i = 0; i < LAYER_SLOTS; i++) {
+                vaos[i] = GL30.glGenVertexArrays();
+                GlStateManager._glBindVertexArray(vaos[i]);
+                GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, sharedIboId);
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arenaVboId);
 
-            GL20.glEnableVertexAttribArray(0);
-            GL20.glVertexAttribPointer(0, 3, GL11.GL_UNSIGNED_SHORT, false, 16, 0);
-            GL20.glEnableVertexAttribArray(1);
-            GL20.glVertexAttribPointer(1, 2, GL11.GL_UNSIGNED_BYTE, true, 16, 6);
-            GL20.glEnableVertexAttribArray(2);
-            GL20.glVertexAttribPointer(2, 4, GL11.GL_UNSIGNED_BYTE, true, 16, 8);
-            GL20.glEnableVertexAttribArray(3);
-            GL20.glVertexAttribPointer(3, 2, GL11.GL_UNSIGNED_SHORT, true, 16, 12);
+                GL20.glEnableVertexAttribArray(0);
+                GL20.glVertexAttribPointer(0, 3, GL11.GL_UNSIGNED_SHORT, false, 16, 0);
+                GL20.glEnableVertexAttribArray(1);
+                GL20.glVertexAttribPointer(1, 2, GL11.GL_UNSIGNED_BYTE, true, 16, 6);
+                GL20.glEnableVertexAttribArray(2);
+                GL20.glVertexAttribPointer(2, 4, GL11.GL_UNSIGNED_BYTE, true, 16, 8);
+                GL20.glEnableVertexAttribArray(3);
+                GL20.glVertexAttribPointer(3, 2, GL11.GL_UNSIGNED_SHORT, true, 16, 12);
 
-            if (hasMdi) {
-                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[0]);
-                GL20.glEnableVertexAttribArray(4);
-                GL20.glVertexAttribPointer(4, 4, GL11.GL_FLOAT, false, 16, 0);
-                if (caps.OpenGL33) {
-                    GL33.glVertexAttribDivisor(4, 1);
-                } else {
-                    ARBInstancedArrays.glVertexAttribDivisorARB(4, 1);
+                if (hasMdi) {
+                    GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[i]);
+                    GL20.glEnableVertexAttribArray(4);
+                    GL20.glVertexAttribPointer(4, 4, GL11.GL_FLOAT, false, 16, 0);
+                    if (caps.OpenGL33) {
+                        GL33.glVertexAttribDivisor(4, 1);
+                    } else {
+                        ARBInstancedArrays.glVertexAttribDivisorARB(4, 1);
+                    }
                 }
             }
 
@@ -485,19 +542,15 @@ public final class TerrainMdiRenderer {
         float[] fogCol = RenderSystem.getShaderFogColor();
         GL20.glUniform4f(uni.uFogColor, fogCol[0], fogCol[1], fogCol[2], fogCol[3]);
         GL20.glUniform1i(uni.uFogShape, RenderSystem.getShaderFogShape().getIndex());
-        GL20.glUniform1i(uni.uSampler0, 0);
-        GL20.glUniform1i(uni.uSampler2, 2);
 
         if (useShaders) {
             GL20.glUniform4f(uni.uShaderParams, 1.0f, timeSec, cfg.waterWaveAmp, cfg.foliageWaveAmp);
             GL20.glUniform4f(uni.uToneParams, cfg.exposure, cfg.saturation, cfg.acesTonemap ? 1.0f : 0.0f, skyLight);
         }
 
-        GlStateManager._glBindVertexArray(vaoId);
+        GlStateManager._glBindVertexArray(vaos[layerId]);
         if (hasMdi) {
             GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirectBos[layerId]);
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[layerId]);
-            GL20.glVertexAttribPointer(4, 4, GL11.GL_FLOAT, false, 16, 0);
 
             if (useArbMdi) {
                 ARBMultiDrawIndirect.glMultiDrawElementsIndirect(GL11.GL_TRIANGLES, GL11.GL_UNSIGNED_SHORT, 0L, drawCount, 20);
@@ -523,7 +576,6 @@ public final class TerrainMdiRenderer {
 
         GlStateManager._glBindVertexArray(0);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
-        GlStateManager._glUseProgram(0);
         BufferUploader.reset();
         layer.clearRenderState();
         return true;
@@ -537,13 +589,13 @@ public final class TerrainMdiRenderer {
         }
         if (glInitialized && supported) {
             try {
-                if (vaoId != 0) GL30.glDeleteVertexArrays(vaoId);
-                if (arenaVboId != 0) GL15.glDeleteBuffers(arenaVboId);
-                if (sharedIboId != 0) GL15.glDeleteBuffers(sharedIboId);
                 for (int i = 0; i < LAYER_SLOTS; i++) {
+                    if (vaos[i] != 0) GL30.glDeleteVertexArrays(vaos[i]);
                     if (indirectBos[i] != 0) GL15.glDeleteBuffers(indirectBos[i]);
                     if (offsetVbos[i] != 0) GL15.glDeleteBuffers(offsetVbos[i]);
                 }
+                if (arenaVboId != 0) GL15.glDeleteBuffers(arenaVboId);
+                if (sharedIboId != 0) GL15.glDeleteBuffers(sharedIboId);
                 if (fastSolidProg != 0) GL20.glDeleteProgram(fastSolidProg);
                 if (fastCutoutProg != 0) GL20.glDeleteProgram(fastCutoutProg);
                 if (shaderSolidProg != 0) GL20.glDeleteProgram(shaderSolidProg);

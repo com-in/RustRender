@@ -30,7 +30,43 @@ public final class RealGameBench {
     private static boolean finished = false;
     private static boolean screenshotSaved = false;
 
+    private static long tGameRenderNs = 0L;
+    private static long tLevelRenderNs = 0L;
+    private static long tSetupRenderNs = 0L;
+    private static long tSectionLayerNs = 0L;
+    private static long tGuiRenderNs = 0L;
+    private static long tSwapBuffersNs = 0L;
+    private static long tSkyNs = 0L;
+    private static long tCloudsNs = 0L;
+    private static long tCompileNs = 0L;
+    private static long tPreEntNs = 0L;
+    private static long tEntPhaseNs = 0L;
+    private static long tBePhaseNs = 0L;
+    private static long tPostPhaseNs = 0L;
+    private static long tBlitNs = 0L;
+    private static long tEntityCount = 0L;
+
     private RealGameBench() {}
+
+    public static boolean isMeasuring() {
+        return ENABLED && !finished && benchStartNs != 0L;
+    }
+
+    public static void addGameRenderNs(long ns) { if (isMeasuring()) tGameRenderNs += ns; }
+    public static void addLevelRenderNs(long ns) { if (isMeasuring()) tLevelRenderNs += ns; }
+    public static void addSetupRenderNs(long ns) { if (isMeasuring()) tSetupRenderNs += ns; }
+    public static void addSectionLayerNs(long ns) { if (isMeasuring()) tSectionLayerNs += ns; }
+    public static void addGuiRenderNs(long ns) { if (isMeasuring()) tGuiRenderNs += ns; }
+    public static void addSwapBuffersNs(long ns) { if (isMeasuring()) tSwapBuffersNs += ns; }
+    public static void addSkyNs(long ns) { if (isMeasuring()) tSkyNs += ns; }
+    public static void addCloudsNs(long ns) { if (isMeasuring()) tCloudsNs += ns; }
+    public static void addCompileNs(long ns) { if (isMeasuring()) tCompileNs += ns; }
+    public static void addPreEntNs(long ns) { if (isMeasuring()) tPreEntNs += ns; }
+    public static void addEntPhaseNs(long ns) { if (isMeasuring()) tEntPhaseNs += ns; }
+    public static void addBePhaseNs(long ns) { if (isMeasuring()) tBePhaseNs += ns; }
+    public static void addPostPhaseNs(long ns) { if (isMeasuring()) tPostPhaseNs += ns; }
+    public static void addBlitNs(long ns) { if (isMeasuring()) tBlitNs += ns; }
+    public static void incEntityDrawn() { if (isMeasuring()) tEntityCount++; }
 
     public static void onFrameEnd() {
         if (!ENABLED || finished) return;
@@ -89,11 +125,29 @@ public final class RealGameBench {
         double onePctLowFps = 1000.0 / Math.max(0.0001, lowSum / (n - lowStart));
 
         var mdi = RustRenderBackend.getInstance().terrainMdi();
+        String phases = String.format(
+                "PHASES(ms/f): game=%.3f [level=%.3f (preEnt=%.3f, entPh=%.3f[%d], bePh=%.3f, postPh=%.3f | setup=%.3f, compile=%.3f, layers=%.3f, sky=%.3f, clouds=%.3f), gui=%.3f] blit=%.3f swap=%.3f",
+                (tGameRenderNs * 1e-6) / n,
+                (tLevelRenderNs * 1e-6) / n,
+                (tPreEntNs * 1e-6) / n,
+                (tEntPhaseNs * 1e-6) / n,
+                tEntityCount / n,
+                (tBePhaseNs * 1e-6) / n,
+                (tPostPhaseNs * 1e-6) / n,
+                (tSetupRenderNs * 1e-6) / n,
+                (tCompileNs * 1e-6) / n,
+                (tSectionLayerNs * 1e-6) / n,
+                (tSkyNs * 1e-6) / n,
+                (tCloudsNs * 1e-6) / n,
+                (tGuiRenderNs * 1e-6) / n,
+                (tBlitNs * 1e-6) / n,
+                (tSwapBuffersNs * 1e-6) / n);
         String report = String.format(
-                "TAG=%s | RUST_ACTIVE=%s | FRAMES=%d | SEC=%.2f | AVG_FPS=%.1f | AVG_MS=%.3f | 1PCT_LOW_FPS=%.1f | P50=%.3f | P99=%.3f | RD=%d | MDI(cmds=%d, sec=%d/%d, quads=%d, culledQ=%d, arena=%.1fMB)",
+                "TAG=%s | RUST_ACTIVE=%s | FRAMES=%d | SEC=%.2f | AVG_FPS=%.1f | AVG_MS=%.3f | 1PCT_LOW_FPS=%.1f | P50=%.3f | P99=%.3f | RD=%d | %s | MDI(cmds=%d, sec=%d/%d, quads=%d, culledQ=%d, arena=%.1fMB)",
                 BENCH_TAG, RustRenderNeoForgeMod.isActive(), n, elapsedSec,
                 avgFps, avgMs, onePctLowFps, p50Ms, p99Ms,
                 mc.options.renderDistance().get(),
+                phases,
                 mdi.lastDrawCommands, mdi.lastDrawnSections, mdi.lastDrawnSections + mdi.lastCulledSections,
                 mdi.lastDrawnQuads, mdi.lastCulledQuads, mdi.lastArenaUsedMb);
         RustRenderNeoForgeMod.LOGGER.info("[RustRender NF-BENCH RESULT] {}", report);

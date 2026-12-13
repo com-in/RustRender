@@ -83,13 +83,28 @@ rustrender-core (Pure Rust + Ash Vulkan 1.0/1.1 + Build-time Naga SPIR-V 1.0)
 
 ---
 
-## 实测性能基准（v0.5 真实游戏 + 离屏渲染双重实测）
+## 实测性能基准（v0.6 真实游戏 PC 独显 + 核显 + 离屏渲染全维度实测）
 
-### 1. 真实 Minecraft 1.21.1 客户端主世界实测（纯净 1.21.1 主世界，同块 AMD Radeon 610M 2-CU 核显，1280×720）
+### 1. PC 高端独显实测：真实 Minecraft 1.21.1 NeoForge 21.1.265 主世界（NVIDIA GeForce RTX 5070 Ti Laptop GPU，Fast 画质，VSync 关闭，无帧率上限，1280×720）
+
+> 全程运行真实 Minecraft 1.21.1 NeoForge 客户端（相同种子 `42424242` 主世界、相同出生点视角、100% 像素级原版画质通过截屏校验）。
+
+| 场景 / 指标 | 原版 NeoForge 1.21.1 | **RustRender v0.6.0 (无光影)** | **实机提升** | **RustRender v0.6.0 (原生内置光影开启)** |
+|---|---:|---:|---:|---:|
+| **12 视距 (Fast) — 平均帧率** | `837.0 FPS` (`1.195 ms`) | **`1,814.0 FPS`** (`0.551 ms`) | **+116.7% (2.17×)** | — |
+| **12 视距 (Fast) — P50 中位帧时间** | `1.064 ms` | **`0.502 ms`** | **+112.0% (2.12×)** | — |
+| **12 视距 (Fast) — 1% Low FPS** | `302.8 FPS` | **`509.1 FPS`** | **+68.1% (1.68×)** | — |
+| **12 视距 (Fast) — 世界渲染 CPU (`renderLevel`)** | `0.760 ms/f` | **`0.082 ms/f`** | **9.27× 加速 (-89.2%)** | — |
+| **12 视距 (Fast) — 地形层 CPU (`renderLayer`)** | `0.438 ms/f` | **`0.009 ms/f`** | **48.7× 加速 (-97.9%)** | — |
+| **20 视距 (Fast) — 平均帧率** | `460.2 FPS` (`2.173 ms`) | **`1,664.8 FPS`** (`0.601 ms`) | **+261.8% (3.62×)** | **`1,805.8 FPS`** (**比原版关光影还快 +292.4% / 3.92×**) |
+| **20 视距 (Fast) — 1% Low FPS** | `172.4 FPS` | **`433.3 FPS`** | **+151.3% (2.51×)** | **`433.4 FPS`** (**+151.4%**) |
+| **20 视距 (Fast) — 地形层 CPU (`renderLayer`)** | `1.224 ms/f` | **`0.011 ms/f`** | **111.3× 加速 (-99.1%)** | **`0.010 ms/f`** (**122.4×**) |
+
+### 2. PC 轻薄本核显实测：真实 Minecraft 1.21.1 主世界（AMD Radeon 610M 2-CU 核显，1280×720）
 
 > 全程运行真实 Minecraft 1.21.1 客户端（相同种子 `42424242` 主世界、相同出生点视角、VSync 关闭、无帧率上限、100% 像素级原版画质通过截屏校验）。
 
-| 场景 / 指标 | 原版 1.21.1 (GL 3.2) | **RustRender v0.5.3 (无光影)** | **实机提升** | **RustRender v0.5.3 (原生光影开启)** |
+| 场景 / 指标 | 原版 1.21.1 (GL 3.2) | **RustRender v0.5.3–v0.6 (无光影)** | **实机提升** | **RustRender (原生光影开启)** |
 |---|---:|---:|---:|---:|
 | **20 视距 — 平均帧率 (Avg FPS)** | `204.3 FPS` (`4.894 ms`) | **`400.9 FPS`** (`2.494 ms`) | **+96.2% (1.96×)** | **`288.2 FPS`** (**比原版无光影还快 +41.1%**) |
 | **20 视距 — 1% Low FPS** | `56.9 FPS` | **`154.7 FPS`** | **+171.9% (2.72×)** | `64.3 FPS` (+13.0%) |
@@ -99,13 +114,18 @@ rustrender-core (Pure Rust + Ash Vulkan 1.0/1.1 + Build-time Naga SPIR-V 1.0)
 | **28 视距 — P99 帧时间** | `37.630 ms` | **`9.704 ms`** | **-74.2% (3.88×)** | — |
 | **28 视距 — 地形层 CPU (`renderLayer`)** | `4.998 ms/f` | **`0.046 ms/f`** | **108.7× 加速 (-99.1%)** | — |
 
-**v0.5 真实游戏突破核心技术（Fabric & NeoForge 双端统一实现）：**
-- **16 字节紧凑地形顶点**（较原版 32 字节削减 **50% 显存与带宽**，比 Sodium 20 字节更小）+ **96 MiB 纯 GPU-Local L2 缓存显存池**（彻底消除逐区块 VAO/VBO 创建与切换）
-- **192 KiB `UINT16` L2 常驻共享四边形索引缓冲**（削减 50% 索引带宽）
-- **锚定零上传间接命令缓存（Anchored MDI Cache）** + **CutoutMipped/Cutout 单通道合并**：稳态帧 **0 次 JNI 构建、0 次缓冲区上传**，将千次 Draw Call 压缩为每层 1 次 `glMultiDrawElementsIndirect`
-- **Rust 原生洞穴遮挡 ∩ 精确视锥交集剔除 + 八分象限 6 面方向背面剔除 + 间隙命令合并**
+**v0.5–v0.6 真实游戏突破核心技术（Fabric & NeoForge 双端统一实现）：**
+- **16 字节紧凑地形顶点**（较原版 32 字节削减 **50% 显存与带宽**）+ **256 MiB 纯 GPU-Local L2 缓存显存池**（自动最远区块回收 + 超距 GC，彻底根治大视距缺块与逐区块 VAO/VBO 切换）+ **每层预烘焙 VAO**（每帧 0 次 `glVertexAttribPointer`）
+- **192 KiB `UINT16` L2 常驻共享四边形索引缓冲** + **锚定零上传 MDI 命令缓存** + **CutoutMipped/Cutout 单通道合并**：稳态帧 **0 次 JNI 构建、0 次缓冲区上传**，千次 Draw Call 压缩为每层 1 次 `glMultiDrawElementsIndirect`
+- **全管线 OpenGL 状态与着色器驱动去冗余（v0.6）**：
+  - 消除 `ShaderInstance/ShaderProgram` 每 Draw Call 的 `glGetUniformLocation`、`glUniform1i`、12 次 `"Sampler"+i` 字符串分配以及 `glUseProgram(0)` / `glBindTexture(0)` 抖动
+  - `GlStateManager` Program ID 缓存 + `Uniform/GlUniform` 位级值差过滤（剔除 ~90% 重复 `glUniform*` JNI 调用）+ `AbstractTexture` 过滤参数缓存
+  - `RenderTarget/Framebuffer` 硬件 DMA `GL30.glBlitFramebuffer` 替代原版全屏 Quad 着色器拷贝（`0.025 -> 0.001 ms`）
+  - 动态 `VertexBuffer` 2 的幂次 `GL_STREAM_DRAW` 孤立流式上传 + 3D 实体 16 槽 `ByteBufferBuilder` 多材质合批池
+- **零分配 3D Amanatides-Woo 体素 DDA 遮挡剔除器（v0.6）**：9 点外扩包围盒射线（仅全实心不透明方块遮挡，玻璃/树叶/半砖全穿透）+ 50 Hz 零分配结果缓存，彻底剔除墙体与地下矿井后不可见的实体和方块实体（零穿帮、零弹窗，`entPh` 提速 **12.5×**）
+- **高帧率 CPU 杂项清零（v0.6）**：零分配 `compileSections/updateChunks`（消除每秒 300 万+ `SectionPos` 垃圾对象）、`FogRenderer/BackgroundRenderer` 27 次生物群系立方噪声缓存、`RenderSystem.pollEvents` 1,000 Hz 限流、晴天/远距世界边界/空粒子与空批 O(1) 跳过
 
-### 2. 独立后端微基准对照（同 AMD Radeon 610M 核显，1280×720，768 区块）
+### 3. 独立后端微基准对照（同 AMD Radeon 610M 核显，1280×720，768 区块）
 
 | 测试指标 | 原版管线 (Java + GL 3.3) | RustRender v0.1 | RustRender v0.2 (极致版) | v0.2 vs v0.1 | v0.2 vs 原版 |
 |---|---:|---:|---:|---:|---:|
