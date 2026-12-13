@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "rustrender",
+  "version": "${version}",
+  "name": "RustRender",
+  "description": "High-performance cross-platform Rust + Vulkan native renderer for Minecraft Java Edition 1.21.11 (Fabric — PC Windows/Linux & Android ARM64, Sodium/Extra/Iris UI, external shader packs & native GL compat layer).",
+  "authors": ["RustRender Contributors"],
+  "contact": {},
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.rustrender.RustRenderMod"
+    ]
+  },
+  "mixins": [
+    "rustrender.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "1.21.11",
+    "java": ">=21"
+  }
+}

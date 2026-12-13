@@ -1,0 +1,37 @@
+package com.rustrender.mixin;
+
+import com.rustrender.RustRenderMod;
+import com.rustrender.gui.RustRenderVideoOptionsScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+
+@Mixin(value = Minecraft.class, priority = 1500)
+public abstract class VideoOptionsTakeoverMixin {
+    @Shadow public Screen screen;
+    @Shadow @Final public Options options;
+
+    @ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)
+    private Screen rustrender$takeoverVideoSettings(Screen nextScreen) {
+        if (nextScreen == null) return null;
+        if (RustRenderVideoOptionsScreen.bypassNextIntercept) {
+            RustRenderVideoOptionsScreen.bypassNextIntercept = false;
+            return nextScreen;
+        }
+        if (!RustRenderMod.isEnabled()) return nextScreen;
+        boolean isVanillaVideo = nextScreen instanceof VideoSettingsScreen;
+        String clsName = nextScreen.getClass().getName();
+        boolean isSodiumVideo = clsName.endsWith("SodiumOptionsGUI")
+                || clsName.endsWith("EmbeddiumVideoOptionsScreen");
+        if (isVanillaVideo || isSodiumVideo) {
+            return new RustRenderVideoOptionsScreen(this.screen, this.options);
+        }
+        return nextScreen;
+    }
+}

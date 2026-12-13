@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[10,)"
+license="MIT"
+
+[[mods]]
+modId="rustrender"
+version="${version}"
+displayName="RustRender"
+authors="RustRender Contributors"
+description='''
+High-performance cross-platform Rust + Vulkan native renderer for Minecraft Java Edition 1.21.11
+(NeoForge — PC Windows/Linux & Android ARM64, Sodium/Extra/Iris UI, external shader packs & native GL compat layer).
+'''
+
+[[mixins]]
+config="rustrender.neoforge.mixins.json"
+
+[[dependencies.rustrender]]
+modId="neoforge"
+type="required"
+versionRange="[21.11,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.rustrender]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.11,1.22)"
+ordering="NONE"
+side="CLIENT"

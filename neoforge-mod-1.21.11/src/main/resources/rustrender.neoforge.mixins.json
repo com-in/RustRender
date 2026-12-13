@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.rustrender.neoforge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GlDeviceMixin",
+    "GlStateManagerMixin",
+    "WindowMixin",
+    "GameRendererMixin",
+    "LevelRendererMixin",
+    "FogRendererMixin",
+    "ParticleEngineMixin",
+    "EntityRenderDispatcherMixin",
+    "BlockEntityRenderDispatcherMixin",
+    "TextureAtlasMixin",
+    "GuiMixin",
+    "VideoOptionsTakeoverMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

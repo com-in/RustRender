@@ -9,6 +9,12 @@ fabric-mod/run/
 neoforge-mod/.gradle/
 neoforge-mod/build/
 neoforge-mod/run/
+fabric-mod-1.21.11/.gradle/
+fabric-mod-1.21.11/build/
+fabric-mod-1.21.11/run/
+neoforge-mod-1.21.11/.gradle/
+neoforge-mod-1.21.11/build/
+neoforge-mod-1.21.11/run/
 
 # Local test/benchmark run directories & outputs
 bench-run/

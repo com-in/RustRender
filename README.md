@@ -4,7 +4,7 @@
 > **声明 / Notice**：本项目为 **AI 生成的实验性项目（AI-Generated Experimental Project）**，用于探索以 Rust + Vulkan / Native MDI 在 **PC（Windows / Linux，NVIDIA / AMD / Intel）** 与 **Android 移动端（ARM64 Adreno / Mali / PojavLauncher）** 优化 Minecraft Java Edition 渲染管线的架构原型。请勿直接用于生产或重要存档环境。  
 > 项目仓库：https://github.com/com-in/RustRender
 
-**RustRender** 是一个面向 **Minecraft Java Edition 1.21.1（Fabric & NeoForge 双加载器）** 的跨平台原生渲染器，以 **Rust + Vulkan (`ash`) / 16B Native MDI** 为核心，通过零拷贝 JNI 与客户端 Mixin 在保留原版游戏逻辑的前提下替换并加速渲染管线，同时提供 **Sodium 0.6+ / Sodium Extra / Iris 风格视频设置界面**、**外部光影包导入管线** 与 **第三方 Mod OpenGL 强制拦截兼容层**。
+**RustRender** 是一个面向 **Minecraft Java Edition 1.21.1 & 1.21.11（Fabric & NeoForge 双加载器）** 的跨平台原生渲染器，以 **Rust + Vulkan (`ash`) / 16B Native MDI** 为核心，通过零拷贝 JNI 与客户端 Mixin 在保留原版游戏逻辑的前提下替换并加速渲染管线，同时提供 **Sodium 0.6+ / Sodium Extra / Iris 风格视频设置界面**、**外部光影包导入管线** 与 **第三方 Mod OpenGL 强制拦截兼容层**。
 
 ---
 
@@ -85,6 +85,8 @@ RustRender/
 │   └── rustrender-cli/           # 独立 GPU 离屏渲染验证与微基准工具
 ├── fabric-mod/                   # Fabric 1.21.1 模组工程（Java 21、Mixin、Sodium/Iris UI、外部光影管线）
 ├── neoforge-mod/                 # NeoForge 1.21.1 模组工程（Java 21、Mixin、Sodium/Iris UI、外部光影管线）
+├── fabric-mod-1.21.11/           # Fabric 1.21.11 模组工程（Blaze3D 2.0 适配、官方映射、完整 UI 与光影管线）
+├── neoforge-mod-1.21.11/         # NeoForge 1.21.11 模组工程（NeoForge 21.11.48、Blaze3D 2.0 适配）
 ├── build-windows.ps1             # Windows 本机测试 / 基准 / JNI 编译脚本
 └── build-android.ps1             # Android ARM64 NDK 交叉编译脚本（PojavLauncher）
 ```
@@ -93,9 +95,9 @@ RustRender/
 
 ## 安装与使用
 
-1. 前往 [GitHub Actions](https://github.com/com-in/RustRender/actions) 或本地编译获取对应加载器的通用 JAR（内嵌 Windows x64 / Linux x64 / Android ARM64 原生库）：
-   - **Fabric 1.21.1**：`rustrender-1.21.1-*.jar` 放入 `.minecraft/mods/`（需 Fabric Loader + Fabric API）
-   - **NeoForge 1.21.1**：`rustrender-neoforge-1.21.1-*.jar` 放入 `.minecraft/mods/`
+1. 前往 [GitHub Actions](https://github.com/com-in/RustRender/actions) 或本地编译获取对应版本与加载器的通用 JAR（内嵌 Windows x64 / Linux x64 / Android ARM64 原生库）：
+   - **Fabric 1.21.1 / 1.21.11**：`rustrender-fabric-1.21.1-*.jar` / `rustrender-fabric-1.21.11-*.jar` 放入 `.minecraft/mods/`
+   - **NeoForge 1.21.1 / 1.21.11**：`rustrender-neoforge-1.21.1-*.jar` / `rustrender-neoforge-1.21.11-*.jar` 放入 `.minecraft/mods/`
    - **Android（PojavLauncher）**：使用 Fabric 1.21.1 环境，放入 `mods/` 目录即可自动加载内嵌的 `aarch64` 原生库
 2. **导入外部光影包**：进入 `选项 → 视频设置 → Iris → 光影包`，点击 **「导入光影包...」** 选择 `.zip` 文件，或直接将 `.zip` / 文件夹光影包拖入窗口（或放入 `.minecraft/shaderpacks/`），选中后点击 **Apply** 生效。
 3. **可选 JVM 启动参数**：
