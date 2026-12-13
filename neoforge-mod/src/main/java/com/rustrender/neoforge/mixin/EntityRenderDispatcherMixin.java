@@ -32,6 +32,11 @@ public abstract class EntityRenderDispatcherMixin {
         if (entity instanceof Player || entity instanceof EnderDragon || entity instanceof WitherBoss) return;
         if (entity.isCurrentlyGlowing() || entity.noCulling) return;
 
+        var bb = entity.getBoundingBox();
+        if (bb.getXsize() > 3.5 || bb.getYsize() > 3.5 || bb.getZsize() > 3.5) {
+            return; // Never cull oversized modded entities (e.g. Create Contraptions / Trains / Elevators)
+        }
+
         double dx = entity.getX() - camX;
         double dy = entity.getY() - camY;
         double dz = entity.getZ() - camZ;

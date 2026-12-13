@@ -9,10 +9,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -21,19 +23,35 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Two-stage block-entity occlusion culling:
- * 1. O(1) section visibility hash check.
- * 2. 50 Hz cached 3D voxel DDA raycast culling underground chests/spawners/signs behind solid walls.
+ * Mod-safe two-stage block-entity occlusion culling:
+ * - Respects `shouldRenderOffScreen()` and NeoForge's `getRenderBoundingBox()` so multiblock
+ *   and oversized mod BlockEntities (Create Water Wheels, Windmills, Belts, Mechanical Arms,
+ *   AE2 Spatial Pylons, Farmer's Delight cookware) NEVER get falsely culled!
  */
 @Mixin(BlockEntityRenderDispatcher.class)
 public abstract class BlockEntityRenderDispatcherMixin {
     @Shadow public Camera camera;
+
+    @Shadow public abstract <E extends BlockEntity> BlockEntityRenderer<E> getRenderer(E blockEntity);
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private <E extends BlockEntity> void rustrender$cullOccludedBlockEntity(
             E blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, CallbackInfo ci) {
         if (!RustRenderNeoForgeMod.isActive() || this.camera == null) return;
         if (blockEntity instanceof BeaconBlockEntity || blockEntity instanceof StructureBlockEntity) return;
+
+        BlockEntityRenderer<E> renderer = this.getRenderer(blockEntity);
+        if (renderer == null || renderer.shouldRenderOffScreen(blockEntity)) {
+            return;
+        }
+
+        AABB renderBox = renderer.getRenderBoundingBox(blockEntity);
+        if (renderBox.isInfinite()
+                || renderBox.getXsize() > 2.2
+                || renderBox.getYsize() > 2.2
+                || renderBox.getZsize() > 2.2) {
+            return; // Never cull multiblock / oversized modded BlockEntities (Create, AE2, etc.)
+        }
 
         BlockPos pos = blockEntity.getBlockPos();
         Vec3 cam = this.camera.getPosition();
@@ -53,10 +71,7 @@ public abstract class BlockEntityRenderDispatcherMixin {
         ClientLevel level = Minecraft.getInstance().level;
         if (level != null) {
             long key = pos.asLong() ^ 0x5A5A5A5A5A5A5A5AL;
-            if (!VoxelOcclusionCuller.isBoxVisible(
-                    level, key, cam.x, cam.y, cam.z,
-                    pos.getX(), pos.getY(), pos.getZ(),
-                    pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0)) {
+            if (!VoxelOcclusionCuller.isAabbVisible(level, key, cam.x, cam.y, cam.z, renderBox)) {
                 ci.cancel();
             }
         }

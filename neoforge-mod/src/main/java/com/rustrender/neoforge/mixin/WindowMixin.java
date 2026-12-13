@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.Window;
 import com.rustrender.neoforge.RustRenderNeoForgeMod;
 import com.rustrender.neoforge.bench.RealGameBench;
 import com.rustrender.neoforge.render.RustRenderBackend;
+import com.rustrender.neoforge.render.RustRenderGlCompat;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -35,6 +36,16 @@ public abstract class WindowMixin {
     @Inject(method = "updateDisplay", at = @At("TAIL"))
     private void rustrender$postSwap(CallbackInfo ci) {
         if (RealGameBench.ENABLED) RealGameBench.addSwapBuffersNs(System.nanoTime() - rustrender$tSwapStart);
+    }
+
+    @Inject(
+            method = "<init>",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lorg/lwjgl/opengl/GL;createCapabilities()Lorg/lwjgl/opengl/GLCapabilities;",
+                    shift = At.Shift.BEFORE))
+    private void rustrender$installGlInterceptor(CallbackInfo ci) {
+        RustRenderGlCompat.installInterceptor();
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))

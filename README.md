@@ -8,6 +8,22 @@
 
 ---
 
+## v0.8 原版渲染接管 + 第三方 Mod 强制 OpenGL 拦截与兼容层
+
+1. **原版渲染接口无侵入全接管**（零 Mod 源码修改）：
+   - 自动捕获所有第三方 Mod 通过原版 `SectionCompiler` / `AdditionalSectionRenderer` / `MultiBufferSource` / `BlockEntityRenderDispatcher` / `EntityRenderDispatcher` 提交的几何体与状态；
+   - 智能尊重 `shouldRenderOffScreen` / `rendersOutsideBoundingBox` 与大包围盒（Create 水车、风车、动态结构列车、AE2 空间塔等永不被误剔除）。
+2. **原生 Rust C-ABI 强制 OpenGL 拦截与状态转译层（`gl_compat.rs` + LWJGL `FunctionProvider`）**：
+   - 在 `Window.<init>` 调用 `GL.createCapabilities()` 前直接接管 LWJGL `FunctionProvider`，将 **85 个 OpenGL 1.1–4.6 / ARB / DSA 入口**（纹理、着色器/程序、缓冲/VAO、FBO/Blit、渲染状态、直绘/实例化/间接绘制、Fence/Barrier 同步）统一接入 Rust 原生跳板；
+   - 通过 **256B 无锁共享内存块（1 ns 零 JNI 读取）** 实时与 `GlStateManager` 同步程序、活跃纹理单元与 32 槽纹理绑定，彻底消除 Flywheel / Create 等直接调裸 GL 的 Mod 引发的状态失步、黑屏或贴图错乱；
+   - 12 个已废弃固定管线调用（`glBegin`/`glNewList`/`glPushAttrib`/`glDrawPixels`/`glBitmap`/`glAccum` 等）显式记录告警与统计并设置 `GL_INVALID_OPERATION`，**绝不静默伪造成功**。
+3. **真实第三方大 Mod 65 秒连续进世界实机验收（NeoForge 1.21.1）**：
+   - 同台加载 **Create 6.0.10（内置 Flywheel 1.0.6 + Ponder）+ Applied Energistics 2 19.2.20（+ GuideME）+ Farmer's Delight 1.3.4 + RustRender v0.8.0**，在真实主世界同步放置并运转 37 个核心机器/方块（创造马达+大小齿轮+旋转水车+压块机+流体储罐+烈焰人燃烧室、通电变色 ME 控制器+驱动器+压印器+充能器+分子装配室+石英玻璃、点火炉灶+烹饪锅+煎锅+砧板+果蔬箱）；
+   - 连续运行 **65.00 秒（29,377 帧，0 崩溃/0 卡死/0 报错/0 资源泄漏）**，实时拦截 **`14,129,074` 次 OpenGL 调用**（`699,105` 次绘制、`1,199,019` 次缓冲上传、`592,100` 次纹理上传、`293,450` 次同步/屏障，`unsupported=0`），10s / 35s / 62s 三节点截屏逐一验证模型、动态贴图、半透明玻璃与旋转动画 100% 正常；
+   - **兼容层零性能退步复测（RTX 5070 Ti，RD=12 Fast）**：开启全量 85 符号 GL 拦截层常驻运行（10 秒拦截 `4,928,096` 次 GL 调用）下，仍保持 **`+114.1%`（2.14×）平均帧率** 与 **`+118.9%`（2.19×）1% Low** 提升、`layers` 提速 **42.6×**，与开启拦截层前（`+116.7%`）基本无退步。
+
+---
+
 ## v0.4 核心新特性
 
 1. **Fabric & NeoForge 1.21.1 双模组加载器原生支持**

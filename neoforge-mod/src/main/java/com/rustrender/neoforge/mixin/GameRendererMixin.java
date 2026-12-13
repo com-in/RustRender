@@ -1,6 +1,7 @@
 package com.rustrender.neoforge.mixin;
 
 import com.rustrender.neoforge.RustRenderNeoForgeMod;
+import com.rustrender.neoforge.bench.ModCompatTest;
 import com.rustrender.neoforge.bench.RealGameBench;
 import com.rustrender.neoforge.render.RustRenderBackend;
 import net.minecraft.client.DeltaTracker;
@@ -40,6 +41,9 @@ public abstract class GameRendererMixin {
         if (RealGameBench.ENABLED) {
             RealGameBench.addGameRenderNs(System.nanoTime() - rustrender$tGameStart);
             RealGameBench.onFrameEnd();
+        }
+        if (ModCompatTest.ENABLED) {
+            ModCompatTest.onFrameEnd();
         }
     }
 }

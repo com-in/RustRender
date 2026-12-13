@@ -1,3 +1,4 @@
+pub mod gl_compat;
 pub mod gpu;
 pub mod pipeline;
 pub mod scene;

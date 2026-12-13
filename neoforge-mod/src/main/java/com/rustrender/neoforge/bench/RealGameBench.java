@@ -2,6 +2,7 @@ package com.rustrender.neoforge.bench;
 
 import com.rustrender.neoforge.RustRenderNeoForgeMod;
 import com.rustrender.neoforge.render.RustRenderBackend;
+import com.rustrender.neoforge.render.RustRenderGlCompat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -198,13 +199,14 @@ public final class RealGameBench {
                 (tSwapBuffersNs * 1e-6) / n,
                 gpuMs);
         String report = String.format(
-                "TAG=%s | RUST_ACTIVE=%s | FRAMES=%d | SEC=%.2f | AVG_FPS=%.1f | AVG_MS=%.3f | 1PCT_LOW_FPS=%.1f | P50=%.3f | P99=%.3f | RD=%d | %s | MDI(cmds=%d, sec=%d/%d, quads=%d, culledQ=%d, arena=%.1fMB)",
+                "TAG=%s | RUST_ACTIVE=%s | FRAMES=%d | SEC=%.2f | AVG_FPS=%.1f | AVG_MS=%.3f | 1PCT_LOW_FPS=%.1f | P50=%.3f | P99=%.3f | RD=%d | %s | MDI(cmds=%d, sec=%d/%d, quads=%d, culledQ=%d, arena=%.1fMB) | GL_COMPAT(%s)",
                 BENCH_TAG, RustRenderNeoForgeMod.isActive(), n, elapsedSec,
                 avgFps, avgMs, onePctLowFps, p50Ms, p99Ms,
                 mc.options.renderDistance().get(),
                 phases,
                 mdi.lastDrawCommands, mdi.lastDrawnSections, mdi.lastDrawnSections + mdi.lastCulledSections,
-                mdi.lastDrawnQuads, mdi.lastCulledQuads, mdi.lastArenaUsedMb);
+                mdi.lastDrawnQuads, mdi.lastCulledQuads, mdi.lastArenaUsedMb,
+                RustRenderGlCompat.getSummary());
         RustRenderNeoForgeMod.LOGGER.info("[RustRender NF-BENCH RESULT] {}", report);
         if (!BENCH_OUT.isEmpty()) {
             try {

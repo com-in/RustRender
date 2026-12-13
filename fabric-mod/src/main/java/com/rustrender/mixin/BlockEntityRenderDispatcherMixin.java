@@ -10,6 +10,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
+import net.minecraft.client.render.block.entity.BlockEntityRenderer;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.BlockPos;
@@ -24,11 +25,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class BlockEntityRenderDispatcherMixin {
     @Shadow public Camera camera;
 
+    @Shadow public abstract <E extends BlockEntity> BlockEntityRenderer<E> get(E blockEntity);
+
     @Inject(method = "render(Lnet/minecraft/block/entity/BlockEntity;FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;)V", at = @At("HEAD"), cancellable = true)
     private <E extends BlockEntity> void rustrender$cullOccludedBlockEntity(
             E blockEntity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, CallbackInfo ci) {
         if (!RustRenderMod.isActive() || this.camera == null) return;
         if (blockEntity instanceof BeaconBlockEntity || blockEntity instanceof StructureBlockBlockEntity) return;
+
+        BlockEntityRenderer<E> renderer = this.get(blockEntity);
+        if (renderer == null || renderer.rendersOutsideBoundingBox(blockEntity)) {
+            return;
+        }
 
         BlockPos pos = blockEntity.getPos();
         Vec3d cam = this.camera.getPos();

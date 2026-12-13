@@ -85,4 +85,10 @@ public final class NativeRenderer {
             int anchorX, int anchorY, int anchorZ,
             long mvpMatPtr, long outCmdsPtr, long outOffsetsPtr,
             int maxDraws, long outStatsPtr);
+
+    // --- v0.8 Native OpenGL Interception, State Sync & Translation Layer ---
+    public static native long nativeGlCompatSharedStatePtr();
+    public static native long nativeGlCompatWrapProc(String symbolName, long realAddr);
+    public static native void nativeGlCompatReportUnsupported(String symbolName);
+    public static native String nativeGlCompatGetSummary();
 }

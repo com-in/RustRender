@@ -2,6 +2,7 @@ package com.rustrender.mixin;
 
 import com.rustrender.RustRenderMod;
 import com.rustrender.render.RustRenderBackend;
+import com.rustrender.render.RustRenderGlCompat;
 import net.minecraft.client.util.Window;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,6 +26,17 @@ public abstract class WindowMixin {
 
     @Shadow
     private int framebufferHeight;
+
+    @Inject(
+            method = "<init>",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lorg/lwjgl/opengl/GL;createCapabilities()Lorg/lwjgl/opengl/GLCapabilities;",
+                    shift = At.Shift.BEFORE,
+                    remap = false))
+    private void rustrender$installGlInterceptor(CallbackInfo ci) {
+        RustRenderGlCompat.installInterceptor();
+    }
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void rustrender$onWindowInit(CallbackInfo ci) {

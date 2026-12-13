@@ -1,6 +1,7 @@
 mod android_surface;
 mod chunk_jni;
 mod draw_jni;
+mod gl_compat_jni;
 mod terrain_jni;
 
 // Signal Windows Optimus / AMD PowerXpress hybrid laptops to prefer the discrete GPU when loaded early.

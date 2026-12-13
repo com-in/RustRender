@@ -26,6 +26,11 @@ public abstract class EntityRenderDispatcherMixin {
         if (entity instanceof PlayerEntity || entity instanceof EnderDragonEntity || entity instanceof WitherEntity) return;
         if (entity.isGlowing() || entity.ignoreCameraFrustum) return;
 
+        var bb = entity.getBoundingBox();
+        if (bb.getLengthX() > 3.5 || bb.getLengthY() > 3.5 || bb.getLengthZ() > 3.5) {
+            return;
+        }
+
         double dx = entity.getX() - camX;
         double dy = entity.getY() - camY;
         double dz = entity.getZ() - camZ;
