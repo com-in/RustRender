@@ -114,15 +114,19 @@ rustrender-core (Pure Rust + Ash Vulkan 1.0/1.1 + Build-time Naga SPIR-V 1.0)
 | **28 视距 — P99 帧时间** | `37.630 ms` | **`9.704 ms`** | **-74.2% (3.88×)** | — |
 | **28 视距 — 地形层 CPU (`renderLayer`)** | `4.998 ms/f` | **`0.046 ms/f`** | **108.7× 加速 (-99.1%)** | — |
 
-**v0.5–v0.6 真实游戏突破核心技术（Fabric & NeoForge 双端统一实现）：**
-- **16 字节紧凑地形顶点**（较原版 32 字节削减 **50% 显存与带宽**）+ **256 MiB 纯 GPU-Local L2 缓存显存池**（自动最远区块回收 + 超距 GC，彻底根治大视距缺块与逐区块 VAO/VBO 切换）+ **每层预烘焙 VAO**（每帧 0 次 `glVertexAttribPointer`）
+> [!TIP]
+> **双显卡笔记本（Optimus 混合输出，如 RTX 独显 + 核显）高分高帧提示**：在 `2560×1600` 分辨率下，双显卡混合输出模式的 OpenGL `glfwSwapBuffers()` 需每帧经 PCIe 拷贝 `16.4 MB` 画面到核显，**即便纯空黑屏也有约 `760 FPS (1.31 ms)` 的硬件拷贝上限**（即使 RustRender 实测渲染 CPU 仅 `0.40 ms`、RTX 5070 Ti GPU 仅 `0.36 ms`）。若想在 2.5K 全屏完整释放 **1,500–2,000+ FPS**，请在 **NVIDIA 控制面板 → 管理显示模式** 或笔记本控制中心开启 **「仅限 NVIDIA GPU / 独显直连（MUX Switch）」**。
+
+**v0.5–v0.7 真实游戏突破核心技术（Fabric & NeoForge 双端统一实现）：**
+- **16 字节紧凑地形顶点**（较原版 32 字节削减 **50% 显存与带宽**）+ **256 MiB 纯 GPU-Local L2 缓存显存池**（自动最远区块回收 + 超距 GC + 32 区块/帧平滑上传限流，彻底根治大视距缺块与转动视角 1% Low 抖动）
+- **4 槽 Ring 缓冲 (`indirectBos` / `offsetVbos` / 预烘焙 `VAO`) + 顶点着色器光照与雾效（v0.7）**：彻底消除转动鼠标/跑图时 `glBufferSubData` 触发的 NVIDIA CPU-GPU 隐式同步等待；将 Lightmap 采样与雾效移至顶点着色器，**2.5K/4K 像素纹理采样减半**；Rust 端采用 **FxHash + 零克隆遍历 + 严格从前到后（Front-to-Back）排序 + 保守视锥冗余**，最大化硬件 Early-Z / Hi-Z 剔除与动态转视角缓存命中率
 - **192 KiB `UINT16` L2 常驻共享四边形索引缓冲** + **锚定零上传 MDI 命令缓存** + **CutoutMipped/Cutout 单通道合并**：稳态帧 **0 次 JNI 构建、0 次缓冲区上传**，千次 Draw Call 压缩为每层 1 次 `glMultiDrawElementsIndirect`
 - **全管线 OpenGL 状态与着色器驱动去冗余（v0.6）**：
   - 消除 `ShaderInstance/ShaderProgram` 每 Draw Call 的 `glGetUniformLocation`、`glUniform1i`、12 次 `"Sampler"+i` 字符串分配以及 `glUseProgram(0)` / `glBindTexture(0)` 抖动
   - `GlStateManager` Program ID 缓存 + `Uniform/GlUniform` 位级值差过滤（剔除 ~90% 重复 `glUniform*` JNI 调用）+ `AbstractTexture` 过滤参数缓存
   - `RenderTarget/Framebuffer` 硬件 DMA `GL30.glBlitFramebuffer` 替代原版全屏 Quad 着色器拷贝（`0.025 -> 0.001 ms`）
   - 动态 `VertexBuffer` 2 的幂次 `GL_STREAM_DRAW` 孤立流式上传 + 3D 实体 16 槽 `ByteBufferBuilder` 多材质合批池
-- **零分配 3D Amanatides-Woo 体素 DDA 遮挡剔除器（v0.6）**：9 点外扩包围盒射线（仅全实心不透明方块遮挡，玻璃/树叶/半砖全穿透）+ 50 Hz 零分配结果缓存，彻底剔除墙体与地下矿井后不可见的实体和方块实体（零穿帮、零弹窗，`entPh` 提速 **12.5×**）
+- **零分配 3D Amanatides-Woo 体素 DDA 遮挡剔除器（v0.6）**：9 点外扩包围盒射线（仅全实心不透明方块遮挡，玻璃/树叶/半砖全穿透）+ 50 Hz 零分配结果缓存 + 零 `memset` 代数标记哈希表（v0.7），彻底剔除墙体与地下矿井后不可见的实体和方块实体（零穿帮、零弹窗，`entPh` 提速 **12.5×**）
 - **高帧率 CPU 杂项清零（v0.6）**：零分配 `compileSections/updateChunks`（消除每秒 300 万+ `SectionPos` 垃圾对象）、`FogRenderer/BackgroundRenderer` 27 次生物群系立方噪声缓存、`RenderSystem.pollEvents` 1,000 Hz 限流、晴天/远距世界边界/空粒子与空批 O(1) 跳过
 
 ### 3. 独立后端微基准对照（同 AMD Radeon 610M 核显，1280×720，768 区块）

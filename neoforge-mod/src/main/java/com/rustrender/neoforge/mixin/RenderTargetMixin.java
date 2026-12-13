@@ -36,12 +36,18 @@ public abstract class RenderTargetMixin {
         GL30.glBlitFramebuffer(0, 0, this.width, this.height, 0, 0, targetWidth, targetHeight,
                 GL11.GL_COLOR_BUFFER_BIT, filter);
         GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);
-        if (RealGameBench.ENABLED) RealGameBench.addBlitNs(System.nanoTime() - rustrender$tBlitStart);
+        if (RealGameBench.ENABLED) {
+            RealGameBench.addBlitNs(System.nanoTime() - rustrender$tBlitStart);
+            RealGameBench.endGpuFrameTimer();
+        }
         ci.cancel();
     }
 
     @Inject(method = "_blitToScreen", at = @At("TAIL"))
     private void rustrender$postBlitToScreen(int targetWidth, int targetHeight, boolean disableBlend, CallbackInfo ci) {
-        if (RealGameBench.ENABLED) RealGameBench.addBlitNs(System.nanoTime() - rustrender$tBlitStart);
+        if (RealGameBench.ENABLED) {
+            RealGameBench.addBlitNs(System.nanoTime() - rustrender$tBlitStart);
+            RealGameBench.endGpuFrameTimer();
+        }
     }
 }

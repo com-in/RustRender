@@ -17,7 +17,10 @@ public abstract class GameRendererMixin {
 
     @Inject(method = "render", at = @At("HEAD"))
     private void rustrender$beginFrame(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
-        if (RealGameBench.ENABLED) rustrender$tGameStart = System.nanoTime();
+        if (RealGameBench.ENABLED) {
+            rustrender$tGameStart = System.nanoTime();
+            RealGameBench.beginGpuFrameTimer();
+        }
         if (RustRenderNeoForgeMod.isEnabled()) {
             RustRenderBackend backend = RustRenderBackend.getInstance();
             if (!backend.isInitialized()) {

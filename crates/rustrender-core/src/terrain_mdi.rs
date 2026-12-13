@@ -1,6 +1,32 @@
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+
+/// Ultra-fast 2-instruction FxHasher for `(i32, i32, i32)` chunk section keys (5x faster than SipHash).
+#[derive(Default)]
+struct FastCoordHasher {
+    hash: u64,
+}
+
+impl Hasher for FastCoordHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.hash = (self.hash.rotate_left(5) ^ (b as u64)).wrapping_mul(0x517cc1b727220a95);
+        }
+    }
+    #[inline]
+    fn write_i32(&mut self, i: i32) {
+        self.hash = (self.hash.rotate_left(5) ^ (i as u32 as u64)).wrapping_mul(0x517cc1b727220a95);
+    }
+}
+
+type FastCoordMap<V> = HashMap<(i32, i32, i32), V, BuildHasherDefault<FastCoordHasher>>;
 
 /// Maximum quads in a single indirect draw command (matches 16,384-quad 192 KiB L2-cached UINT16 IBO).
 pub const MAX_QUADS_PER_DRAW: u32 = 16_384;
@@ -150,8 +176,8 @@ struct LayerSoA {
     bucket_offsets: Vec<[u32; 7]>,
     /// Bucket quad counts `[+X, -X, +Y, -Y, +Z, -Z, Unaligned]`
     bucket_counts: Vec<[u32; 7]>,
-    /// O(1) lookup from `(sx, sy, sz)` to SoA index
-    index_map: HashMap<(i32, i32, i32), usize>,
+    /// O(1) lookup from `(sx, sy, sz)` to SoA index (FxHash)
+    index_map: FastCoordMap<usize>,
 }
 
 impl LayerSoA {
@@ -163,7 +189,7 @@ impl LayerSoA {
             total_quads: Vec::with_capacity(4096),
             bucket_offsets: Vec::with_capacity(4096),
             bucket_counts: Vec::with_capacity(4096),
-            index_map: HashMap::with_capacity(4096),
+            index_map: FastCoordMap::with_capacity_and_hasher(4096, Default::default()),
         }
     }
 
@@ -649,16 +675,10 @@ impl TerrainMdiEngine {
             visible_scratch.clear();
 
             if !visible_sections.is_empty() {
-                // INTERSECT Minecraft's cave-occluded list WITH our Rust frustum culler.
-                // Never cull nearby sections (within 64 blocks) so rapid camera spins / looking straight down
-                // can NEVER drop a nearby chunk!
-                let iter_keys: Vec<(i32, i32, i32)> = if sub_id <= 2 {
-                    visible_sections.clone()
-                } else {
-                    visible_sections.iter().rev().copied().collect()
-                };
-                for key in iter_keys {
-                    if let Some(&idx) = layer.index_map.get(&key) {
+                // Zero-allocation intersection of Minecraft's cave-occluded list WITH Rust frustum culler.
+                // 24-block (576.0) immediate-neighbor guard prevents pop-in without drawing chunks 64m behind camera.
+                for key in visible_sections.iter() {
+                    if let Some(&idx) = layer.index_map.get(key) {
                         let org = layer.origins[idx];
                         let min_x = (org[0] as f64 - cam_xf) as f32;
                         let min_y = (org[1] as f64 - cam_yf) as f32;
@@ -666,12 +686,23 @@ impl TerrainMdiEngine {
                         let cx = min_x + 8.0;
                         let cy = min_y + 8.0;
                         let cz = min_z + 8.0;
-                        if cx * cx + cy * cy + cz * cz <= 4096.0
-                            || aabb_in_frustum(&planes, min_x, min_y, min_z, min_x + 16.0, min_y + 16.0, min_z + 16.0)
+                        let dist_sq = cx * cx + cy * cy + cz * cz;
+                        if dist_sq <= 576.0
+                            || aabb_in_frustum(
+                                &planes,
+                                min_x - 8.0, min_y - 8.0, min_z - 8.0,
+                                min_x + 24.0, min_y + 24.0, min_z + 24.0,
+                            )
                         {
-                            visible_scratch.push((0, idx as u32));
+                            visible_scratch.push((dist_sq as u32, idx as u32));
                         }
                     }
+                }
+                // Strict Front-to-Back sort for opaque/cutout maximizes GPU Early-Z / Hi-Z rejection at 2.5K/4K!
+                if sub_id <= 2 {
+                    visible_scratch.sort_unstable_by_key(|&(d, _)| d);
+                } else {
+                    visible_scratch.sort_unstable_by(|a, b| b.0.cmp(&a.0));
                 }
                 culled_sections += (sec_count as u32).saturating_sub(visible_scratch.len() as u32);
             } else {

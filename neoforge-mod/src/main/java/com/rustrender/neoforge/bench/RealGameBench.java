@@ -9,6 +9,8 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL33;
 
 /**
  * Opt-in real-game end-to-end frame time benchmark for NeoForge 1.21.1
@@ -19,12 +21,15 @@ public final class RealGameBench {
     private static final int WARMUP_SECONDS = Integer.getInteger("rustrender.benchWarmup", 10);
     private static final String BENCH_TAG = System.getProperty("rustrender.benchTag", "nf");
     private static final String BENCH_OUT = System.getProperty("rustrender.benchOut", "");
+    private static final boolean BENCH_PAN = Boolean.getBoolean("rustrender.benchPan");
 
     public static final boolean ENABLED = BENCH_SECONDS > 0;
 
     private static long worldEnteredNs = 0L;
     private static long benchStartNs = 0L;
     private static long lastFrameNs = 0L;
+    private static float baseYaw = Float.NaN;
+    private static float basePitch = Float.NaN;
     private static final double[] frameMs = new double[200_000];
     private static int frameCount = 0;
     private static boolean finished = false;
@@ -45,6 +50,13 @@ public final class RealGameBench {
     private static long tPostPhaseNs = 0L;
     private static long tBlitNs = 0L;
     private static long tEntityCount = 0L;
+    private static long tGpuFrameNs = 0L;
+    private static long tGpuSamples = 0L;
+    private static final int GPU_Q_RING = 6;
+    private static final int[] gpuQueries = new int[GPU_Q_RING];
+    private static final boolean[] gpuQueryArmed = new boolean[GPU_Q_RING];
+    private static int gpuQueryIdx = 0;
+    private static boolean gpuQueryActive = false;
 
     private RealGameBench() {}
 
@@ -68,6 +80,37 @@ public final class RealGameBench {
     public static void addBlitNs(long ns) { if (isMeasuring()) tBlitNs += ns; }
     public static void incEntityDrawn() { if (isMeasuring()) tEntityCount++; }
 
+    public static void beginGpuFrameTimer() {
+        if (!isMeasuring() || gpuQueryActive) return;
+        if (gpuQueries[0] == 0) {
+            for (int i = 0; i < GPU_Q_RING; i++) gpuQueries[i] = GL15.glGenQueries();
+        }
+        int slot = gpuQueryIdx;
+        if (gpuQueryArmed[slot]) {
+            int avail = GL15.glGetQueryObjecti(gpuQueries[slot], GL15.GL_QUERY_RESULT_AVAILABLE);
+            if (avail != 0) {
+                long elapsed = GL33.glGetQueryObjecti64(gpuQueries[slot], GL15.GL_QUERY_RESULT);
+                if (elapsed > 0 && elapsed < 100_000_000L) {
+                    tGpuFrameNs += elapsed;
+                    tGpuSamples++;
+                }
+                gpuQueryArmed[slot] = false;
+            } else {
+                return; // Skip if GPU > 6 frames behind (never stall!)
+            }
+        }
+        GL15.glBeginQuery(GL33.GL_TIME_ELAPSED, gpuQueries[slot]);
+        gpuQueryActive = true;
+    }
+
+    public static void endGpuFrameTimer() {
+        if (!gpuQueryActive) return;
+        GL15.glEndQuery(GL33.GL_TIME_ELAPSED);
+        gpuQueryActive = false;
+        gpuQueryArmed[gpuQueryIdx] = true;
+        gpuQueryIdx = (gpuQueryIdx + 1) % GPU_Q_RING;
+    }
+
     public static void onFrameEnd() {
         if (!ENABLED || finished) return;
         Minecraft mc = Minecraft.getInstance();
@@ -90,8 +133,19 @@ public final class RealGameBench {
         if (benchStartNs == 0L) {
             benchStartNs = now;
             lastFrameNs = now;
-            RustRenderNeoForgeMod.LOGGER.info("[RustRender NF-BENCH] Warmup complete. Measuring {}s...", BENCH_SECONDS);
+            baseYaw = mc.player.getYRot();
+            basePitch = mc.player.getXRot();
+            RustRenderNeoForgeMod.LOGGER.info("[RustRender NF-BENCH] Warmup complete. Measuring {}s (pan={})...", BENCH_SECONDS, BENCH_PAN);
             return;
+        }
+        double elapsedSec = (now - benchStartNs) * 1e-9;
+        if (BENCH_PAN) {
+            float yaw = baseYaw + (float) (Math.sin(elapsedSec * 1.4) * 55.0);
+            float pitch = Math.max(-45.0f, Math.min(45.0f, basePitch + (float) (Math.sin(elapsedSec * 0.85) * 12.0)));
+            mc.player.setYRot(yaw);
+            mc.player.yRotO = yaw;
+            mc.player.setXRot(pitch);
+            mc.player.xRotO = pitch;
         }
         double dtMs = (now - lastFrameNs) * 1e-6;
         lastFrameNs = now;
@@ -102,7 +156,6 @@ public final class RealGameBench {
             screenshotSaved = true;
             Screenshot.grab(mc.gameDirectory, "bench_" + BENCH_TAG + ".png", mc.getMainRenderTarget(), msg -> {});
         }
-        double elapsedSec = (now - benchStartNs) * 1e-9;
         if (elapsedSec >= BENCH_SECONDS) {
             finished = true;
             emitReportAndStop(mc, elapsedSec);
@@ -125,8 +178,9 @@ public final class RealGameBench {
         double onePctLowFps = 1000.0 / Math.max(0.0001, lowSum / (n - lowStart));
 
         var mdi = RustRenderBackend.getInstance().terrainMdi();
+        double gpuMs = tGpuSamples > 0 ? (tGpuFrameNs * 1e-6) / tGpuSamples : 0.0;
         String phases = String.format(
-                "PHASES(ms/f): game=%.3f [level=%.3f (preEnt=%.3f, entPh=%.3f[%d], bePh=%.3f, postPh=%.3f | setup=%.3f, compile=%.3f, layers=%.3f, sky=%.3f, clouds=%.3f), gui=%.3f] blit=%.3f swap=%.3f",
+                "PHASES(ms/f): game=%.3f [level=%.3f (preEnt=%.3f, entPh=%.3f[%d], bePh=%.3f, postPh=%.3f | setup=%.3f, compile=%.3f, layers=%.3f, sky=%.3f, clouds=%.3f), gui=%.3f] blit=%.3f swap=%.3f GPU=%.3f",
                 (tGameRenderNs * 1e-6) / n,
                 (tLevelRenderNs * 1e-6) / n,
                 (tPreEntNs * 1e-6) / n,
@@ -141,7 +195,8 @@ public final class RealGameBench {
                 (tCloudsNs * 1e-6) / n,
                 (tGuiRenderNs * 1e-6) / n,
                 (tBlitNs * 1e-6) / n,
-                (tSwapBuffersNs * 1e-6) / n);
+                (tSwapBuffersNs * 1e-6) / n,
+                gpuMs);
         String report = String.format(
                 "TAG=%s | RUST_ACTIVE=%s | FRAMES=%d | SEC=%.2f | AVG_FPS=%.1f | AVG_MS=%.3f | 1PCT_LOW_FPS=%.1f | P50=%.3f | P99=%.3f | RD=%d | %s | MDI(cmds=%d, sec=%d/%d, quads=%d, culledQ=%d, arena=%.1fMB)",
                 BENCH_TAG, RustRenderNeoForgeMod.isActive(), n, elapsedSec,

@@ -52,9 +52,11 @@ public final class TerrainMdiRenderer {
     // 16,384 quads * 6 * 2B = 192 KiB UINT16 IBO => fits 100% inside GPU L2 cache! (-50% index bandwidth)
     private static final int SHARED_IBO_QUADS = 16_384;
     private static final int MAX_DRAWS_PER_LAYER = 32_768;
-    private static final int MAX_UPLOADS_PER_DRAIN = 512;
+    private static final int MAX_UPLOADS_PER_DRAIN = 32;
     private static final int MAX_VISIBLE_SECTIONS = 16_384;
     private static final int LAYER_SLOTS = 5;
+    private static final int RING_SLOTS = 4;
+    private static final int TOTAL_RING_SLOTS = LAYER_SLOTS * RING_SLOTS;
 
     private long mdiHandle = 0L;
     private boolean glInitialized = false;
@@ -62,20 +64,23 @@ public final class TerrainMdiRenderer {
     private boolean hasMdi = false;
     private boolean useArbMdi = false;
 
-    private final int[] vaos = new int[LAYER_SLOTS];
+    // 4-slot ring per layer: zero CPU-GPU glBufferSubData pipeline stalls when rotating/moving camera!
+    private final int[] vaos = new int[TOTAL_RING_SLOTS];
     private int arenaVboId = 0;
     private int sharedIboId = 0;
 
-    // O(1) open-addressed visible section hash set for cave-occlusion entity & block-entity culling
-    private static final int VIS_HASH_SIZE = 32768;
+    // Zero-memset generation-stamped O(1) visible section hash set (8192 slots = 64 KiB, fits in L1/L2)
+    private static final int VIS_HASH_SIZE = 8192;
     private static final int VIS_HASH_MASK = VIS_HASH_SIZE - 1;
-    private static final long VIS_EMPTY = Long.MIN_VALUE;
     private final long[] visSectionKeys = new long[VIS_HASH_SIZE];
+    private final int[] visSectionGen = new int[VIS_HASH_SIZE];
+    private int visCurGen = 1;
     private boolean hasVisibleSet = false;
 
-    // Per-layer cached indirect command & offset VBOs (ZERO per-frame buffer reallocations!)
-    private final int[] indirectBos = new int[LAYER_SLOTS];
-    private final int[] offsetVbos = new int[LAYER_SLOTS];
+    // Per-layer 4-slot ring indirect command & offset VBOs
+    private final int[] indirectBos = new int[TOTAL_RING_SLOTS];
+    private final int[] offsetVbos = new int[TOTAL_RING_SLOTS];
+    private final int[] activeRingSlot = new int[LAYER_SLOTS];
     private final long[] cachedRevs = new long[LAYER_SLOTS];
     private final int[] cachedCamCellX = new int[LAYER_SLOTS];
     private final int[] cachedCamCellY = new int[LAYER_SLOTS];
@@ -225,7 +230,13 @@ public final class TerrainMdiRenderer {
         }
         lastVisibleCount = n;
         lastVisibleHash = hash;
-        java.util.Arrays.fill(visSectionKeys, VIS_EMPTY);
+        int nextGen = visCurGen + 1;
+        if (nextGen == 0) {
+            java.util.Arrays.fill(visSectionGen, 0);
+            nextGen = 1;
+        }
+        visCurGen = nextGen;
+        int insertCap = Math.min(n, VIS_HASH_MASK - 512);
         for (int i = 0; i < n; i++) {
             BlockPos org = builtChunks.get(i).getOrigin();
             int sx = org.getX() >> 4;
@@ -236,25 +247,28 @@ public final class TerrainMdiRenderer {
             visibleCoordsBuf.put(base + 1, sy);
             visibleCoordsBuf.put(base + 2, sz);
 
-            long key = packSectionKey(sx, sy, sz);
-            int slot = mixSectionKey(key) & VIS_HASH_MASK;
-            while (visSectionKeys[slot] != VIS_EMPTY && visSectionKeys[slot] != key) {
-                slot = (slot + 1) & VIS_HASH_MASK;
+            if (i < insertCap) {
+                long key = packSectionKey(sx, sy, sz);
+                int slot = mixSectionKey(key) & VIS_HASH_MASK;
+                while (visSectionGen[slot] == nextGen && visSectionKeys[slot] != key) {
+                    slot = (slot + 1) & VIS_HASH_MASK;
+                }
+                visSectionGen[slot] = nextGen;
+                visSectionKeys[slot] = key;
             }
-            visSectionKeys[slot] = key;
         }
-        hasVisibleSet = (n > 0);
+        hasVisibleSet = (n > 0 && n <= insertCap);
         NativeRenderer.nativeMdiSetVisibleSections(mdiHandle, visibleCoordsPtr, n);
     }
 
     public boolean isSectionVisibleForEntities(int sx, int sy, int sz) {
         if (!hasVisibleSet) return true;
+        int gen = visCurGen;
         long key = packSectionKey(sx, sy, sz);
         int slot = mixSectionKey(key) & VIS_HASH_MASK;
         while (true) {
-            long cur = visSectionKeys[slot];
-            if (cur == key) return true;
-            if (cur == VIS_EMPTY) return false;
+            if (visSectionGen[slot] != gen) return false;
+            if (visSectionKeys[slot] == key) return true;
             slot = (slot + 1) & VIS_HASH_MASK;
         }
     }
@@ -346,26 +360,29 @@ public final class TerrainMdiRenderer {
             }
             MemoryUtil.memFree(iboData);
 
-            // 3. Per-layer pre-allocated GPU-local cached indirect & offset buffers (ZERO per-frame realloc!)
+            // 3. Per-layer 4-slot ring indirect & offset buffers (ZERO GPU stalls on camera pan!)
             if (hasMdi) {
                 long cmdBytes = (long) MAX_DRAWS_PER_LAYER * 20L;
                 long offBytes = (long) MAX_DRAWS_PER_LAYER * 16L;
                 for (int i = 0; i < LAYER_SLOTS; i++) {
                     cachedRevs[i] = -1L;
-                    indirectBos[i] = GL15.glGenBuffers();
-                    GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirectBos[i]);
-                    GL15.glBufferData(GL40.GL_DRAW_INDIRECT_BUFFER, cmdBytes, GL15.GL_DYNAMIC_DRAW);
+                    activeRingSlot[i] = 0;
+                }
+                for (int s = 0; s < TOTAL_RING_SLOTS; s++) {
+                    indirectBos[s] = GL15.glGenBuffers();
+                    GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirectBos[s]);
+                    GL15.glBufferData(GL40.GL_DRAW_INDIRECT_BUFFER, cmdBytes, GL15.GL_STREAM_DRAW);
 
-                    offsetVbos[i] = GL15.glGenBuffers();
-                    GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[i]);
-                    GL15.glBufferData(GL15.GL_ARRAY_BUFFER, offBytes, GL15.GL_DYNAMIC_DRAW);
+                    offsetVbos[s] = GL15.glGenBuffers();
+                    GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[s]);
+                    GL15.glBufferData(GL15.GL_ARRAY_BUFFER, offBytes, GL15.GL_STREAM_DRAW);
                 }
             }
 
-            // 4. Pre-bake 1 dedicated VAO per layer so renderLayer NEVER calls glVertexAttribPointer!
-            for (int i = 0; i < LAYER_SLOTS; i++) {
-                vaos[i] = GL30.glGenVertexArrays();
-                GlStateManager._glBindVertexArray(vaos[i]);
+            // 4. Pre-bake 4 ring VAOs per layer so rotating camera NEVER stalls GPU or calls glVertexAttribPointer!
+            for (int s = 0; s < TOTAL_RING_SLOTS; s++) {
+                vaos[s] = GL30.glGenVertexArrays();
+                GlStateManager._glBindVertexArray(vaos[s]);
                 GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, sharedIboId);
                 GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arenaVboId);
 
@@ -379,7 +396,7 @@ public final class TerrainMdiRenderer {
                 GL20.glVertexAttribPointer(3, 2, GL11.GL_UNSIGNED_SHORT, true, 16, 12);
 
                 if (hasMdi) {
-                    GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[i]);
+                    GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[s]);
                     GL20.glEnableVertexAttribArray(4);
                     GL20.glVertexAttribPointer(4, 4, GL11.GL_FLOAT, false, 16, 0);
                     if (caps.OpenGL33) {
@@ -475,12 +492,12 @@ public final class TerrainMdiRenderer {
         int camCellX = ((int) Math.floor(camX)) >> 1;
         int camCellY = ((int) Math.floor(camY)) >> 1;
         int camCellZ = ((int) Math.floor(camZ)) >> 1;
-        // Full 3D orientation hash (forward + right vectors) so looking straight down + spinning ALWAYS refreshes!
-        int lookHash = Math.round(modelView.m02() * 32.0f) * 29791
-                + Math.round(modelView.m12() * 32.0f) * 961
-                + Math.round(modelView.m22() * 32.0f) * 31
-                + Math.round(modelView.m00() * 32.0f) * 7
-                + Math.round(modelView.m20() * 32.0f);
+        // Full 3D orientation hash quantized to ~4.8 deg (paired with +8-block conservative frustum pad in Rust)
+        int lookHash = Math.round(modelView.m02() * 12.0f) * 29791
+                + Math.round(modelView.m12() * 12.0f) * 961
+                + Math.round(modelView.m22() * 12.0f) * 31
+                + Math.round(modelView.m00() * 12.0f) * 7
+                + Math.round(modelView.m20() * 12.0f);
 
         // 3. Check zero-rebuild indirect buffer cache!
         long rev = NativeRenderer.nativeMdiGetLayerRevision(mdiHandle, layerId);
@@ -524,11 +541,15 @@ public final class TerrainMdiRenderer {
             lastArenaUsedMb = (statsBuf.get(5) * 64.0f) / (1024.0f * 1024.0f);
 
             if (hasMdi && drawCount > 0) {
-                GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirectBos[layerId]);
+                int nextRing = (activeRingSlot[layerId] + 1) & (RING_SLOTS - 1);
+                activeRingSlot[layerId] = nextRing;
+                int slotIdx = layerId * RING_SLOTS + nextRing;
+
+                GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirectBos[slotIdx]);
                 GL15.nglBufferSubData(GL40.GL_DRAW_INDIRECT_BUFFER, 0L, (long) drawCount * 20L, cmdsScratchPtr);
                 GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, 0);
 
-                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[layerId]);
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, offsetVbos[slotIdx]);
                 GL15.nglBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, (long) drawCount * 16L, offsetsScratchPtr);
                 GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
             }
@@ -590,10 +611,11 @@ public final class TerrainMdiRenderer {
             GL20.glUniform4f(uni.uToneParams, cfg.exposure, cfg.saturation, cfg.acesTonemap ? 1.0f : 0.0f, skyLight);
         }
 
-        // 5. Execute ONE single cached glMultiDrawElementsIndirect call (ZERO uploads on steady frames!)
-        GlStateManager._glBindVertexArray(vaos[layerId]);
+        // 5. Execute ONE single cached glMultiDrawElementsIndirect call (ZERO stalls on rotating camera!)
+        int slotIdx = layerId * RING_SLOTS + activeRingSlot[layerId];
+        GlStateManager._glBindVertexArray(vaos[slotIdx]);
         if (hasMdi) {
-            GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirectBos[layerId]);
+            GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirectBos[slotIdx]);
 
             if (useArbMdi) {
                 ARBMultiDrawIndirect.glMultiDrawElementsIndirect(GL11.GL_TRIANGLES, GL11.GL_UNSIGNED_SHORT, 0L, drawCount, 20);
@@ -634,10 +656,10 @@ public final class TerrainMdiRenderer {
         }
         if (glInitialized && supported) {
             try {
-                for (int i = 0; i < LAYER_SLOTS; i++) {
-                    if (vaos[i] != 0) GL30.glDeleteVertexArrays(vaos[i]);
-                    if (indirectBos[i] != 0) GL15.glDeleteBuffers(indirectBos[i]);
-                    if (offsetVbos[i] != 0) GL15.glDeleteBuffers(offsetVbos[i]);
+                for (int s = 0; s < TOTAL_RING_SLOTS; s++) {
+                    if (vaos[s] != 0) GL30.glDeleteVertexArrays(vaos[s]);
+                    if (indirectBos[s] != 0) GL15.glDeleteBuffers(indirectBos[s]);
+                    if (offsetVbos[s] != 0) GL15.glDeleteBuffers(offsetVbos[s]);
                 }
                 if (arenaVboId != 0) GL15.glDeleteBuffers(arenaVboId);
                 if (sharedIboId != 0) GL15.glDeleteBuffers(sharedIboId);
@@ -671,19 +693,23 @@ public final class TerrainMdiRenderer {
                     + "uniform mat4 uMvp;\n"
                     + "uniform vec3 uCamRelAnchor;\n"
                     + "uniform int uFogShape;\n"
+                    + "uniform sampler2D uSampler2;\n"
+                    + "uniform vec4 uColorModulator;\n"
+                    + "uniform vec2 uFogParams;\n"
+                    + "uniform vec4 uFogColor;\n"
                     + "out vec4 vColor;\n"
                     + "out vec2 vUV0;\n"
-                    + "out vec2 vLmUv;\n"
-                    + "out float vFogDist;\n"
+                    + "out float vFogFactor;\n"
                     + cutoffOut
                     + "void main() {\n"
                     + "    vec3 localPos = aPos16 * 0.0009765625 - vec3(8.0);\n"
                     + "    vec3 relPos = localPos + " + offsetVec + ".xyz + uCamRelAnchor;\n"
                     + "    gl_Position = uMvp * vec4(relPos, 1.0);\n"
-                    + "    vColor = aColor;\n"
+                    + "    vec2 lmUv = clamp(aUV2 * 0.99609375 + vec2(0.03125), vec2(0.03125), vec2(0.96875));\n"
+                    + "    vColor = aColor * texture(uSampler2, lmUv) * uColorModulator;\n"
                     + "    vUV0 = aUV0;\n"
-                    + "    vLmUv = clamp(aUV2 * 0.99609375 + vec2(0.03125), vec2(0.03125), vec2(0.96875));\n"
-                    + "    vFogDist = (uFogShape == 0) ? length(relPos) : max(length(relPos.xz), abs(relPos.y));\n"
+                    + "    float fogDist = (uFogShape == 0) ? length(relPos) : max(length(relPos.xz), abs(relPos.y));\n"
+                    + "    vFogFactor = clamp(fogDist * uFogParams.x + uFogParams.y, 0.0, 1.0) * uFogColor.a;\n"
                     + cutoffAssign
                     + "}\n";
         } else {
@@ -697,10 +723,13 @@ public final class TerrainMdiRenderer {
                     + "uniform vec3 uCamRelAnchor;\n"
                     + "uniform int uFogShape;\n"
                     + "uniform vec4 uShaderParams;\n"
+                    + "uniform sampler2D uSampler2;\n"
+                    + "uniform vec4 uColorModulator;\n"
+                    + "uniform vec2 uFogParams;\n"
+                    + "uniform vec4 uFogColor;\n"
                     + "out vec4 vColor;\n"
                     + "out vec2 vUV0;\n"
-                    + "out vec2 vLmUv;\n"
-                    + "out float vFogDist;\n"
+                    + "out float vFogFactor;\n"
                     + "out vec3 vWorldRel;\n"
                     + cutoffOut
                     + "void main() {\n"
@@ -712,11 +741,12 @@ public final class TerrainMdiRenderer {
                     + "        relPos.z += cos(phase * 0.85) * 0.035 * uShaderParams.w;\n"
                     + "    }\n"
                     + "    gl_Position = uMvp * vec4(relPos, 1.0);\n"
-                    + "    vColor = aColor;\n"
+                    + "    vec2 lmUv = clamp(aUV2 * 0.99609375 + vec2(0.03125), vec2(0.03125), vec2(0.96875));\n"
+                    + "    vColor = aColor * texture(uSampler2, lmUv) * uColorModulator;\n"
                     + "    vUV0 = aUV0;\n"
-                    + "    vLmUv = clamp(aUV2 * 0.99609375 + vec2(0.03125), vec2(0.03125), vec2(0.96875));\n"
                     + "    vWorldRel = relPos;\n"
-                    + "    vFogDist = (uFogShape == 0) ? length(relPos) : max(length(relPos.xz), abs(relPos.y));\n"
+                    + "    float fogDist = (uFogShape == 0) ? length(relPos) : max(length(relPos.xz), abs(relPos.y));\n"
+                    + "    vFogFactor = clamp(fogDist * uFogParams.x + uFogParams.y, 0.0, 1.0) * uFogColor.a;\n"
                     + cutoffAssign
                     + "}\n";
         }
@@ -726,34 +756,25 @@ public final class TerrainMdiRenderer {
             fragSrc = "#version 150 core\n"
                     + "in vec4 vColor;\n"
                     + "in vec2 vUV0;\n"
-                    + "in vec2 vLmUv;\n"
-                    + "in float vFogDist;\n"
+                    + "in float vFogFactor;\n"
                     + cutoffIn
                     + "uniform sampler2D uSampler0;\n"
-                    + "uniform sampler2D uSampler2;\n"
-                    + "uniform vec4 uColorModulator;\n"
-                    + "uniform vec2 uFogParams;\n"
                     + "uniform vec4 uFogColor;\n"
                     + "out vec4 fragColor;\n"
                     + "void main() {\n"
                     + "    vec4 tex = texture(uSampler0, vUV0);\n"
                     + discardLine
-                    + "    vec4 color = tex * vColor * texture(uSampler2, vLmUv) * uColorModulator;\n"
-                    + "    float fogFactor = clamp(vFogDist * uFogParams.x + uFogParams.y, 0.0, 1.0);\n"
-                    + "    fragColor = vec4(mix(color.rgb, uFogColor.rgb, fogFactor * uFogColor.a), color.a);\n"
+                    + "    vec4 color = tex * vColor;\n"
+                    + "    fragColor = vec4(mix(color.rgb, uFogColor.rgb, vFogFactor), color.a);\n"
                     + "}\n";
         } else {
             fragSrc = "#version 150 core\n"
                     + "in vec4 vColor;\n"
                     + "in vec2 vUV0;\n"
-                    + "in vec2 vLmUv;\n"
-                    + "in float vFogDist;\n"
+                    + "in float vFogFactor;\n"
                     + "in vec3 vWorldRel;\n"
                     + cutoffIn
                     + "uniform sampler2D uSampler0;\n"
-                    + "uniform sampler2D uSampler2;\n"
-                    + "uniform vec4 uColorModulator;\n"
-                    + "uniform vec2 uFogParams;\n"
                     + "uniform vec4 uFogColor;\n"
                     + "uniform vec4 uShaderParams;\n"
                     + "uniform vec4 uToneParams;\n"
@@ -764,7 +785,7 @@ public final class TerrainMdiRenderer {
                     + "void main() {\n"
                     + "    vec4 tex = texture(uSampler0, vUV0);\n"
                     + discardLine
-                    + "    vec4 color = tex * vColor * texture(uSampler2, vLmUv) * uColorModulator;\n"
+                    + "    vec4 color = tex * vColor;\n"
                     + "    vec3 n = normalize(cross(dFdx(vWorldRel), dFdy(vWorldRel)));\n"
                     + "    vec3 sunDir = normalize(vec3(0.45, 0.82, 0.35));\n"
                     + "    float ndl = max(dot(n, sunDir), 0.0);\n"
@@ -782,8 +803,7 @@ public final class TerrainMdiRenderer {
                     + "    float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));\n"
                     + "    color.rgb = mix(vec3(luma), color.rgb, uToneParams.y);\n"
                     + "    if (uToneParams.z > 0.5) color.rgb = acesFilm(color.rgb);\n"
-                    + "    float fogFactor = clamp(vFogDist * uFogParams.x + uFogParams.y, 0.0, 1.0);\n"
-                    + "    fragColor = vec4(mix(color.rgb, uFogColor.rgb, fogFactor * uFogColor.a), color.a);\n"
+                    + "    fragColor = vec4(mix(color.rgb, uFogColor.rgb, vFogFactor), color.a);\n"
                     + "}\n";
         }
 
