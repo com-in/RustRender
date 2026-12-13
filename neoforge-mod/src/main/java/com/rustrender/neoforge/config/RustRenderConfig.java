@@ -90,9 +90,9 @@ public final class RustRenderConfig {
     public boolean renderWorldBorder = true;
 
     // ---- Sodium Extra: Extra / HUD ----
-    public boolean showHudOverlay = true;
+    public boolean showHudOverlay = false;
     public boolean showCoords = false;
-    public boolean showExtendedFps = true;
+    public boolean showExtendedFps = false;
     public int overlayCorner = 0;            // 0=TopLeft, 1=TopRight, 2=BottomLeft, 3=BottomRight
     public boolean hudTextBackground = false;
     public int idleFpsDelaySec = 60;         // 10..300 sec

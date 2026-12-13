@@ -745,20 +745,12 @@ public final class RustRenderVideoOptionsScreen extends Screen {
                 () -> draft.renderWorldBorder, v -> { draft.renderWorldBorder = v; markDirty(); }));
 
         // ==================== SODIUM EXTRA: EXTRA / HUD ====================
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "显示 FPS 与性能叠加层", "show fps hud overlay",
-                "在屏幕角落轻量显示当前 FPS、区块剔除统计与显存占用。", Impact.NONE,
-                () -> draft.showHudOverlay, v -> { draft.showHudOverlay = v; markDirty(); }));
-
         allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "显示玩家坐标", "show coordinates xyz hud",
-                "在性能叠加层中同步显示当前 XYZ 坐标。", Impact.NONE,
+                "在屏幕角落可选显示当前 XYZ 坐标（默认关闭）。", Impact.NONE,
                 () -> draft.showCoords, v -> { draft.showCoords = v; markDirty(); }));
 
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "显示扩展性能数据", "extended fps sec culled arena",
-                "在 HUD 中额外显示已绘制区块数、剔除率与 Arena 显存。", Impact.NONE,
-                () -> draft.showExtendedFps, v -> { draft.showExtendedFps = v; markDirty(); }));
-
-        allOptions.add(OptionItem.cycle(Page.EXTRA_MISC, 0, "叠加层位置", "overlay corner top left right bottom",
-                "选择 FPS / 坐标叠加层停靠的屏幕角落。", Impact.NONE,
+        allOptions.add(OptionItem.cycle(Page.EXTRA_MISC, 0, "坐标叠加层位置", "overlay corner top left right bottom",
+                "选择坐标叠加层停靠的屏幕角落。", Impact.NONE,
                 () -> switch (draft.overlayCorner) {
                     case 1 -> "右上角";
                     case 2 -> "左下角";
@@ -768,8 +760,8 @@ public final class RustRenderVideoOptionsScreen extends Screen {
                 () -> { draft.overlayCorner = (draft.overlayCorner + 1) % 4; markDirty(); },
                 () -> { draft.overlayCorner = (draft.overlayCorner + 3) % 4; markDirty(); }, null));
 
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "叠加层半透明背景", "hud text background",
-                "为 FPS/坐标文字绘制暗色半透明底条以增强可读性。", Impact.NONE,
+        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "坐标半透明背景", "hud text background",
+                "为坐标文字绘制暗色半透明底条以增强可读性。", Impact.NONE,
                 () -> draft.hudTextBackground, v -> { draft.hudTextBackground = v; markDirty(); }));
 
         allOptions.add(OptionItem.slider(Page.EXTRA_MISC, 1, "无操作降帧延迟", "idle afk delay seconds",
