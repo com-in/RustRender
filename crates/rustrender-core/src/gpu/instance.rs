@@ -12,12 +12,9 @@ pub struct VkInstanceContext {
 }
 
 impl VkInstanceContext {
-    pub fn new(
-        window: NativeWindowHandle,
-        enable_validation: bool,
-    ) -> Result<Self, RenderError> {
-        let entry = unsafe { ash::Entry::load() }
-            .map_err(|e| RenderError::VulkanLoader(e.to_string()))?;
+    pub fn new(window: NativeWindowHandle, enable_validation: bool) -> Result<Self, RenderError> {
+        let entry =
+            unsafe { ash::Entry::load() }.map_err(|e| RenderError::VulkanLoader(e.to_string()))?;
 
         let app_name = CString::new("RustRender").unwrap();
         let engine_name = CString::new("RustRender-Vulkan-Mobile").unwrap();

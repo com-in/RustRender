@@ -458,97 +458,262 @@ public final class RustRenderVideoOptionsScreen extends Screen {
                 }));
 
         // ==================== SODIUM EXTRA: ANIMATIONS ====================
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_ANIMATIONS, 0, "全部纹理动画", "all animations sodium extra",
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_ANIMATIONS, 0, "全部纹理动画", "all animations sodium extra",
                 "总开关：控制所有动态方块/流体纹理动画。", Impact.MEDIUM,
                 () -> draft.animAll, v -> { draft.animAll = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_ANIMATIONS, 1, "水流动画", "water animation", "控制水流纹理动画。", Impact.LOW, () -> draft.animWater, v -> { draft.animWater = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_ANIMATIONS, 1, "岩浆动画", "lava animation", "控制岩浆纹理动画。", Impact.LOW, () -> draft.animLava, v -> { draft.animLava = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_ANIMATIONS, 1, "火焰动画", "fire animation", "控制火焰与灵魂火纹理动画。", Impact.LOW, () -> draft.animFire, v -> { draft.animFire = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_ANIMATIONS, 1, "传送门动画", "portal animation", "控制下界传送门漩涡动画。", Impact.LOW, () -> draft.animPortal, v -> { draft.animPortal = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_ANIMATIONS, 1, "方块动态纹理", "block animations prismarine magma sculk", "控制海晶石、岩浆块、幽匿等动态方块纹理。", Impact.LOW, () -> draft.animBlock, v -> { draft.animBlock = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_ANIMATIONS, 1, "水流动画", "water animation",
+                "控制水流纹理动画。", Impact.LOW,
+                () -> draft.animWater, v -> { draft.animWater = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_ANIMATIONS, 1, "岩浆动画", "lava animation",
+                "控制岩浆纹理动画。", Impact.LOW,
+                () -> draft.animLava, v -> { draft.animLava = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_ANIMATIONS, 1, "火焰动画", "fire animation",
+                "控制火焰与灵魂火纹理动画。", Impact.LOW,
+                () -> draft.animFire, v -> { draft.animFire = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_ANIMATIONS, 1, "传送门动画", "portal animation",
+                "控制下界传送门漩涡动画。", Impact.LOW,
+                () -> draft.animPortal, v -> { draft.animPortal = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_ANIMATIONS, 1, "方块动态纹理", "block animations prismarine magma sculk",
+                "控制海晶石、岩浆块、幽匿等动态方块纹理。", Impact.LOW,
+                () -> draft.animBlock, v -> { draft.animBlock = v; markDirty(); }));
 
         // ==================== SODIUM EXTRA: PARTICLES ====================
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 0, "全部粒子渲染", "all particles extra", "总开关：完全开启或禁用世界中所有粒子。", Impact.MEDIUM, () -> draft.particleAll, v -> { draft.particleAll = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "雨滴飞溅粒子", "rain splash particles", "控制雨滴落地水花粒子。", Impact.LOW, () -> draft.particleRainSplash, v -> { draft.particleRainSplash = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "爆炸粒子", "explosion particles", "控制 TNT 与爆炸烟云粒子。", Impact.MEDIUM, () -> draft.particleExplosion, v -> { draft.particleExplosion = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "水下气泡粒子", "water bubble particles", "控制气泡柱与水花粒子。", Impact.LOW, () -> draft.particleWater, v -> { draft.particleWater = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "烟雾粒子", "smoke campfire particles", "控制火把、熔炉与营火烟雾粒子。", Impact.LOW, () -> draft.particleSmoke, v -> { draft.particleSmoke = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "药水效果粒子", "potion spell particles", "控制药水状态泡泡粒子。", Impact.LOW, () -> draft.particlePotion, v -> { draft.particlePotion = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "传送门粒子", "portal enderman particles", "控制传送门与末影人粒子。", Impact.LOW, () -> draft.particlePortal, v -> { draft.particlePortal = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "方块破坏粒子", "block break terrain particles", "控制挖掘方块碎屑粒子。", Impact.LOW, () -> draft.particleBlockBreak, v -> { draft.particleBlockBreak = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "暴击与伤害粒子", "crit damage heart particles", "控制攻击暴击与伤害粒子。", Impact.LOW, () -> draft.particleDamage, v -> { draft.particleDamage = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_PARTICLES, 1, "火焰与熔岩粒子", "flame lava particles", "控制火焰与熔岩火星粒子。", Impact.LOW, () -> draft.particleFire, v -> { draft.particleFire = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 0, "全部粒子渲染", "all particles extra",
+                "总开关：完全开启或禁用世界中所有粒子。", Impact.MEDIUM,
+                () -> draft.particleAll, v -> { draft.particleAll = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "雨滴飞溅粒子", "rain splash particles",
+                "控制雨滴落地水花粒子。", Impact.LOW,
+                () -> draft.particleRainSplash, v -> { draft.particleRainSplash = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "爆炸粒子", "explosion particles",
+                "控制 TNT 与爆炸烟云粒子。", Impact.MEDIUM,
+                () -> draft.particleExplosion, v -> { draft.particleExplosion = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "水下气泡粒子", "water bubble particles",
+                "控制气泡柱与水花粒子。", Impact.LOW,
+                () -> draft.particleWater, v -> { draft.particleWater = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "烟雾粒子", "smoke campfire particles",
+                "控制火把、熔炉与营火烟雾粒子。", Impact.LOW,
+                () -> draft.particleSmoke, v -> { draft.particleSmoke = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "药水效果粒子", "potion spell particles",
+                "控制药水状态泡泡粒子。", Impact.LOW,
+                () -> draft.particlePotion, v -> { draft.particlePotion = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "传送门粒子", "portal enderman particles",
+                "控制传送门与末影人粒子。", Impact.LOW,
+                () -> draft.particlePortal, v -> { draft.particlePortal = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "方块破坏粒子", "block break terrain particles",
+                "控制挖掘方块碎屑粒子。", Impact.LOW,
+                () -> draft.particleBlockBreak, v -> { draft.particleBlockBreak = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "暴击与伤害粒子", "crit damage heart particles",
+                "控制攻击暴击与伤害粒子。", Impact.LOW,
+                () -> draft.particleDamage, v -> { draft.particleDamage = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_PARTICLES, 1, "火焰与熔岩粒子", "flame lava particles",
+                "控制火焰与熔岩火星粒子。", Impact.LOW,
+                () -> draft.particleFire, v -> { draft.particleFire = v; markDirty(); }));
 
         // ==================== SODIUM EXTRA: DETAILS ====================
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_DETAILS, 0, "天空渲染", "sky render details", "开启或关闭天空穹顶渲染。", Impact.LOW, () -> draft.detailSky, v -> { draft.detailSky = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_DETAILS, 0, "星星", "stars night sky", "在夜晚天空中渲染星星。", Impact.LOW, () -> draft.detailStars, v -> { draft.detailStars = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_DETAILS, 0, "太阳与月亮", "sun moon celestial", "渲染太阳与月相。", Impact.LOW, () -> draft.detailSunMoon, v -> { draft.detailSunMoon = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_DETAILS, 0, "雨雪天气渲染", "rain snow weather render", "控制雨雪幕布是否渲染。", Impact.MEDIUM, () -> draft.detailRainSnow, v -> { draft.detailRainSnow = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_DETAILS, 1, "生物群系颜色", "biome colors", "按群系为草地/树叶/水体着色。", Impact.LOW, () -> draft.detailBiomeColors, v -> { draft.detailBiomeColors = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_DETAILS, 1, "天空颜色渐变", "sky colors", "按群系与时间计算天空渐变色。", Impact.LOW, () -> draft.detailSkyColors, v -> { draft.detailSkyColors = v; markDirty(); }));
-        allOptions.add(OptionItem.slider(Page.EXTRA_DETAILS, 2, "云层高度", "cloud height y level", "自定义主世界云层海拔高度。", Impact.NONE, 64, 384, 4, () -> draft.cloudHeight, v -> { draft.cloudHeight = v; markDirty(); }, () -> "Y=" + draft.cloudHeight, null));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_DETAILS, 0, "天空渲染", "sky render details",
+                "开启或关闭天空穹顶渲染。", Impact.LOW,
+                () -> draft.detailSky, v -> { draft.detailSky = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_DETAILS, 0, "星星", "stars night sky",
+                "在夜晚天空中渲染星星。", Impact.LOW,
+                () -> draft.detailStars, v -> { draft.detailStars = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_DETAILS, 0, "太阳与月亮", "sun moon celestial",
+                "渲染太阳与月相。", Impact.LOW,
+                () -> draft.detailSunMoon, v -> { draft.detailSunMoon = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_DETAILS, 0, "雨雪天气渲染", "rain snow weather render",
+                "控制雨雪幕布是否渲染。", Impact.MEDIUM,
+                () -> draft.detailRainSnow, v -> { draft.detailRainSnow = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_DETAILS, 1, "生物群系颜色", "biome colors",
+                "按群系为草地/树叶/水体着色。", Impact.LOW,
+                () -> draft.detailBiomeColors, v -> { draft.detailBiomeColors = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_DETAILS, 1, "天空颜色渐变", "sky colors",
+                "按群系与时间计算天空渐变色。", Impact.LOW,
+                () -> draft.detailSkyColors, v -> { draft.detailSkyColors = v; markDirty(); }));
+        allOptions.add(OptionItem.slider(
+                Page.EXTRA_DETAILS, 2, "云层高度", "cloud height y level",
+                "自定义主世界云层海拔高度。", Impact.NONE,
+                64, 384, 4, () -> draft.cloudHeight, v -> { draft.cloudHeight = v; markDirty(); },
+                () -> "Y=" + draft.cloudHeight, null));
 
         // ==================== SODIUM EXTRA: RENDER ====================
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 0, "全局迷雾", "fog render global", "开启或关闭地形与环境迷雾。", Impact.LOW, () -> draft.renderFog, v -> { draft.renderFog = v; markDirty(); }));
-        allOptions.add(OptionItem.slider(Page.EXTRA_RENDER, 0, "迷雾距离倍率", "fog distance multiplier", "缩放地形迷雾起始与终止距离百分比。", Impact.NONE, 50, 300, 10, () -> draft.fogDistanceMultiplier, v -> { draft.fogDistanceMultiplier = v; markDirty(); }, () -> draft.fogDistanceMultiplier + "%", () -> draft.renderFog));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 0, "水下迷雾", "underwater fog", "潜入水中时渲染水下迷雾。", Impact.NONE, () -> draft.renderUnderwaterFog, v -> { draft.renderUnderwaterFog = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 0, "岩浆迷雾", "lava fog", "浸入岩浆时渲染岩浆迷雾。", Impact.NONE, () -> draft.renderLavaFog, v -> { draft.renderLavaFog = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 1, "实体渲染", "render entities", "控制普通生物与实体渲染。", Impact.HIGH, () -> draft.renderEntities, v -> { draft.renderEntities = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 1, "方块实体渲染", "render block entities", "控制箱子、告示牌与方块实体渲染。", Impact.HIGH, () -> draft.renderBlockEntities, v -> { draft.renderBlockEntities = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 1, "物品展示框", "item frames render", "在大型仓库关闭可提升帧率。", Impact.MEDIUM, () -> draft.renderItemFrames, v -> { draft.renderItemFrames = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 1, "盔甲架", "armor stands render", "控制盔甲架渲染。", Impact.LOW, () -> draft.renderArmorStands, v -> { draft.renderArmorStands = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 1, "画作", "paintings render", "控制挂墙画作渲染。", Impact.LOW, () -> draft.renderPaintings, v -> { draft.renderPaintings = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 2, "信标光束", "beacon beams render", "控制信标光柱渲染。", Impact.LOW, () -> draft.renderBeaconBeams, v -> { draft.renderBeaconBeams = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 2, "活塞运动动画", "piston moving render", "控制伸缩中活塞的渲染。", Impact.LOW, () -> draft.renderPistons, v -> { draft.renderPistons = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_RENDER, 2, "世界边界", "world border render", "控制世界边界光墙渲染。", Impact.LOW, () -> draft.renderWorldBorder, v -> { draft.renderWorldBorder = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 0, "全局迷雾", "fog render global",
+                "开启或关闭地形与环境迷雾。", Impact.LOW,
+                () -> draft.renderFog, v -> { draft.renderFog = v; markDirty(); }));
+        allOptions.add(OptionItem.slider(
+                Page.EXTRA_RENDER, 0, "迷雾距离倍率", "fog distance multiplier",
+                "缩放地形迷雾起始与终止距离百分比。", Impact.NONE,
+                50, 300, 10, () -> draft.fogDistanceMultiplier,
+                v -> { draft.fogDistanceMultiplier = v; markDirty(); },
+                () -> draft.fogDistanceMultiplier + "%", () -> draft.renderFog));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 0, "水下迷雾", "underwater fog",
+                "潜入水中时渲染水下迷雾。", Impact.NONE,
+                () -> draft.renderUnderwaterFog, v -> { draft.renderUnderwaterFog = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 0, "岩浆迷雾", "lava fog",
+                "浸入岩浆时渲染岩浆迷雾。", Impact.NONE,
+                () -> draft.renderLavaFog, v -> { draft.renderLavaFog = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 1, "实体渲染", "render entities",
+                "控制普通生物与实体渲染。", Impact.HIGH,
+                () -> draft.renderEntities, v -> { draft.renderEntities = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 1, "方块实体渲染", "render block entities",
+                "控制箱子、告示牌与方块实体渲染。", Impact.HIGH,
+                () -> draft.renderBlockEntities, v -> { draft.renderBlockEntities = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 1, "物品展示框", "item frames render",
+                "在大型仓库关闭可提升帧率。", Impact.MEDIUM,
+                () -> draft.renderItemFrames, v -> { draft.renderItemFrames = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 1, "盔甲架", "armor stands render",
+                "控制盔甲架渲染。", Impact.LOW,
+                () -> draft.renderArmorStands, v -> { draft.renderArmorStands = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 1, "画作", "paintings render",
+                "控制挂墙画作渲染。", Impact.LOW,
+                () -> draft.renderPaintings, v -> { draft.renderPaintings = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 2, "信标光束", "beacon beams render",
+                "控制信标光柱渲染。", Impact.LOW,
+                () -> draft.renderBeaconBeams, v -> { draft.renderBeaconBeams = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 2, "活塞运动动画", "piston moving render",
+                "控制伸缩中活塞的渲染。", Impact.LOW,
+                () -> draft.renderPistons, v -> { draft.renderPistons = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_RENDER, 2, "世界边界", "world border render",
+                "控制世界边界光墙渲染。", Impact.LOW,
+                () -> draft.renderWorldBorder, v -> { draft.renderWorldBorder = v; markDirty(); }));
 
         // ==================== SODIUM EXTRA: EXTRA ====================
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "显示 FPS 与性能叠加层", "show fps hud overlay", "在屏幕角落轻量显示 FPS 与引擎统计。", Impact.NONE, () -> draft.showHudOverlay, v -> { draft.showHudOverlay = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "显示玩家坐标", "show coordinates xyz", "在叠加层中同步显示 XYZ 坐标。", Impact.NONE, () -> draft.showCoords, v -> { draft.showCoords = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "显示扩展性能数据", "extended fps sec culled arena", "显示区块数、剔除率与 Arena 显存。", Impact.NONE, () -> draft.showExtendedFps, v -> { draft.showExtendedFps = v; markDirty(); }));
-        allOptions.add(OptionItem.cycle(Page.EXTRA_MISC, 0, "叠加层位置", "overlay corner", "选择叠加层停靠角落。", Impact.NONE,
-                () -> switch (draft.overlayCorner) { case 1 -> "右上角"; case 2 -> "左下角"; case 3 -> "右下角"; default -> "左上角"; },
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_MISC, 0, "显示 FPS 与性能叠加层", "show fps hud overlay",
+                "在屏幕角落轻量显示 FPS 与引擎统计。", Impact.NONE,
+                () -> draft.showHudOverlay, v -> { draft.showHudOverlay = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_MISC, 0, "显示玩家坐标", "show coordinates xyz",
+                "在叠加层中同步显示 XYZ 坐标。", Impact.NONE,
+                () -> draft.showCoords, v -> { draft.showCoords = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_MISC, 0, "显示扩展性能数据", "extended fps sec culled arena",
+                "显示区块数、剔除率与 Arena 显存。", Impact.NONE,
+                () -> draft.showExtendedFps, v -> { draft.showExtendedFps = v; markDirty(); }));
+        allOptions.add(OptionItem.cycle(
+                Page.EXTRA_MISC, 0, "叠加层位置", "overlay corner",
+                "选择叠加层停靠角落。", Impact.NONE,
+                () -> switch (draft.overlayCorner) {
+                    case 1 -> "右上角";
+                    case 2 -> "左下角";
+                    case 3 -> "右下角";
+                    default -> "左上角";
+                },
                 () -> { draft.overlayCorner = (draft.overlayCorner + 1) % 4; markDirty(); },
                 () -> { draft.overlayCorner = (draft.overlayCorner + 3) % 4; markDirty(); }, null));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 0, "叠加层半透明背景", "hud text background", "为叠加层绘制半透明底条。", Impact.NONE, () -> draft.hudTextBackground, v -> { draft.hudTextBackground = v; markDirty(); }));
-        allOptions.add(OptionItem.slider(Page.EXTRA_MISC, 1, "无操作降帧延迟", "idle afk delay seconds", "静置多少秒后触发节能降帧。", Impact.NONE, 10, 300, 10, () -> draft.idleFpsDelaySec, v -> { draft.idleFpsDelaySec = v; markDirty(); }, () -> draft.idleFpsDelaySec + " 秒", null));
-        allOptions.add(OptionItem.slider(Page.EXTRA_MISC, 1, "失焦/节能帧率上限", "unfocused fps limit", "窗口失焦时的帧率上限。", Impact.NONE, 5, 60, 5, () -> draft.unfocusedFpsLimit, v -> { draft.unfocusedFpsLimit = v; markDirty(); }, () -> draft.unfocusedFpsLimit + " fps", null));
-        allOptions.add(OptionItem.checkbox(Page.EXTRA_MISC, 2, "显示游戏吐司通知", "show toasts", "允许显示进度与配方弹窗通知。", Impact.NONE, () -> draft.showToasts, v -> { draft.showToasts = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_MISC, 0, "叠加层半透明背景", "hud text background",
+                "为叠加层绘制半透明底条。", Impact.NONE,
+                () -> draft.hudTextBackground, v -> { draft.hudTextBackground = v; markDirty(); }));
+        allOptions.add(OptionItem.slider(
+                Page.EXTRA_MISC, 1, "无操作降帧延迟", "idle afk delay seconds",
+                "静置多少秒后触发节能降帧。", Impact.NONE,
+                10, 300, 10, () -> draft.idleFpsDelaySec,
+                v -> { draft.idleFpsDelaySec = v; markDirty(); },
+                () -> draft.idleFpsDelaySec + " 秒", null));
+        allOptions.add(OptionItem.slider(
+                Page.EXTRA_MISC, 1, "失焦/节能帧率上限", "unfocused fps limit",
+                "窗口失焦时的帧率上限。", Impact.NONE,
+                5, 60, 5, () -> draft.unfocusedFpsLimit,
+                v -> { draft.unfocusedFpsLimit = v; markDirty(); },
+                () -> draft.unfocusedFpsLimit + " fps", null));
+        allOptions.add(OptionItem.checkbox(
+                Page.EXTRA_MISC, 2, "显示游戏吐司通知", "show toasts",
+                "允许显示进度与配方弹窗通知。", Impact.NONE,
+                () -> draft.showToasts, v -> { draft.showToasts = v; markDirty(); }));
 
         // ==================== IRIS: SHADER SETTINGS ====================
-        allOptions.add(OptionItem.link(Page.IRIS_SETTINGS, 0, "光影包列表...", "shader packs list import zip iris",
+        allOptions.add(OptionItem.link(
+                Page.IRIS_SETTINGS, 0, "光影包列表...", "shader packs list import zip iris",
                 "打开外部光影包管理器：导入 .zip / 文件夹光影包并配置光影参数。", Impact.VARIES,
                 () -> "Open >", () -> MinecraftClient.getInstance().setScreen(new RustRenderShaderPackScreen(this))));
-        allOptions.add(OptionItem.checkbox(Page.IRIS_SETTINGS, 0, "启用外部光影包", "enable shaders toggle iris",
+        allOptions.add(OptionItem.checkbox(
+                Page.IRIS_SETTINGS, 0, "启用外部光影包", "enable shaders toggle iris",
                 "开启或关闭当前选中的外部光影包（不内置伪光影）。", Impact.HIGH,
                 () -> draft.shadersEnabled, v -> { draft.shadersEnabled = v; markDirty(); }));
-        allOptions.add(OptionItem.cycle(Page.IRIS_SETTINGS, 1, "Color Space", "color space srgb dci p3 rec2020 adobe rgb 色彩空间",
+        allOptions.add(OptionItem.cycle(
+                Page.IRIS_SETTINGS, 1, "Color Space", "color space srgb dci p3 rec2020 adobe rgb 色彩空间",
                 "选择光影最终输出色彩空间（sRGB / DCI_P3 / Display_P3 / REC2020 / Adobe_RGB）。", Impact.NONE,
                 () -> RustRenderConfig.colorSpaceName(draft.colorSpace),
                 () -> { draft.colorSpace = (draft.colorSpace + 1) % 5; markDirty(); },
                 () -> { draft.colorSpace = (draft.colorSpace + 4) % 5; markDirty(); }, null));
-        allOptions.add(OptionItem.slider(Page.IRIS_SETTINGS, 1, "最大阴影距离", "max shadow distance chunks iris",
+        allOptions.add(OptionItem.slider(
+                Page.IRIS_SETTINGS, 1, "最大阴影距离", "max shadow distance chunks iris",
                 "限制外部光影包阴影贴图覆盖的最大区块半径。", Impact.HIGH,
-                2, 32, 1, () -> draft.maxShadowDistance, v -> { draft.maxShadowDistance = v; markDirty(); },
+                2, 32, 1, () -> draft.maxShadowDistance,
+                v -> { draft.maxShadowDistance = v; markDirty(); },
                 () -> draft.maxShadowDistance + "个区块", null));
-        allOptions.add(OptionItem.cycle(Page.IRIS_SETTINGS, 2, "阴影贴图分辨率", "shadow map resolution",
+        allOptions.add(OptionItem.cycle(
+                Page.IRIS_SETTINGS, 2, "阴影贴图分辨率", "shadow map resolution",
                 "为外部光影包提供默认阴影分辨率提示。", Impact.HIGH,
                 () -> draft.shadowResolution + "x" + draft.shadowResolution,
                 () -> {
                     int[] arr = {512, 1024, 2048, 4096};
                     int next = arr[0];
-                    for (int a : arr) if (a > draft.shadowResolution) { next = a; break; }
-                    draft.shadowResolution = next; markDirty();
+                    for (int a : arr) {
+                        if (a > draft.shadowResolution) {
+                            next = a;
+                            break;
+                        }
+                    }
+                    draft.shadowResolution = next;
+                    markDirty();
                 },
                 () -> {
                     int[] arr = {512, 1024, 2048, 4096};
                     int prev = arr[arr.length - 1];
-                    for (int i = arr.length - 1; i >= 0; i--) if (arr[i] < draft.shadowResolution) { prev = arr[i]; break; }
-                    draft.shadowResolution = prev; markDirty();
+                    for (int i = arr.length - 1; i >= 0; i--) {
+                        if (arr[i] < draft.shadowResolution) {
+                            prev = arr[i];
+                            break;
+                        }
+                    }
+                    draft.shadowResolution = prev;
+                    markDirty();
                 }, null));
-        allOptions.add(OptionItem.checkbox(Page.IRIS_SETTINGS, 2, "光影实体阴影", "shader entity shadows", "在外部光影阴影通道中包含实体投影。", Impact.MEDIUM, () -> draft.shaderEntityShadows, v -> { draft.shaderEntityShadows = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.IRIS_SETTINGS, 2, "光影方块实体阴影", "shader block entity shadows", "在外部光影阴影通道中包含方块实体投影。", Impact.MEDIUM, () -> draft.shaderBlockEntityShadows, v -> { draft.shaderBlockEntityShadows = v; markDirty(); }));
-        allOptions.add(OptionItem.checkbox(Page.IRIS_SETTINGS, 2, "阴影通道背面剔除", "shadow backface culling", "在阴影渲染中启用背面剔除减少开销。", Impact.LOW, () -> draft.shadowBackfaceCulling, v -> { draft.shadowBackfaceCulling = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.IRIS_SETTINGS, 2, "光影实体阴影", "shader entity shadows",
+                "在外部光影阴影通道中包含实体投影。", Impact.MEDIUM,
+                () -> draft.shaderEntityShadows, v -> { draft.shaderEntityShadows = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.IRIS_SETTINGS, 2, "光影方块实体阴影", "shader block entity shadows",
+                "在外部光影阴影通道中包含方块实体投影。", Impact.MEDIUM,
+                () -> draft.shaderBlockEntityShadows, v -> { draft.shaderBlockEntityShadows = v; markDirty(); }));
+        allOptions.add(OptionItem.checkbox(
+                Page.IRIS_SETTINGS, 2, "阴影通道背面剔除", "shadow backface culling",
+                "在阴影渲染中启用背面剔除减少开销。", Impact.LOW,
+                () -> draft.shadowBackfaceCulling, v -> { draft.shadowBackfaceCulling = v; markDirty(); }));
     }
 
     @Override

@@ -134,22 +134,22 @@ impl MobileGpuProfile {
             max_anisotropy,
         ) = match tier {
             GpuTier::DesktopDiscrete => (
-                3,                      // Triple-buffered CPU/GPU pipeline for 144Hz-360Hz PC monitors
-                16_384,                 // Supports up to 32-chunk PC render distance!
-                64 * 1024 * 1024,       // 64 MiB staging ring (single-frame burst chunk uploads)
-                64 * 1024 * 1024,       // 64 MiB VRAM slabs (1 slab holds ~8,500 chunk sections!)
+                3,                // Triple-buffered CPU/GPU pipeline for 144Hz-360Hz PC monitors
+                16_384,           // Supports up to 32-chunk PC render distance!
+                64 * 1024 * 1024, // 64 MiB staging ring (single-frame burst chunk uploads)
+                64 * 1024 * 1024, // 64 MiB VRAM slabs (1 slab holds ~8,500 chunk sections!)
                 props.limits.max_sampler_anisotropy.min(16.0),
             ),
             GpuTier::DesktopIntegrated => (
                 2,
-                8_192,                  // Supports up to 24-chunk render distance
+                8_192, // Supports up to 24-chunk render distance
                 32 * 1024 * 1024,
                 32 * 1024 * 1024,
                 props.limits.max_sampler_anisotropy.min(4.0),
             ),
             GpuTier::MobileTbdr => (
-                2,                      // Low touch latency & lower RAM footprint
-                4_096,                  // Optimal for 8-16 chunk mobile render distance
+                2,     // Low touch latency & lower RAM footprint
+                4_096, // Optimal for 8-16 chunk mobile render distance
                 16 * 1024 * 1024,
                 16 * 1024 * 1024,
                 props.limits.max_sampler_anisotropy.min(4.0),
@@ -190,7 +190,8 @@ impl MobileGpuProfile {
             max_anisotropy,
             supports_sampler_anisotropy: features.sampler_anisotropy == vk::TRUE,
             supports_multi_draw_indirect: features.multi_draw_indirect == vk::TRUE,
-            supports_draw_indirect_first_instance: features.draw_indirect_first_instance == vk::TRUE,
+            supports_draw_indirect_first_instance: features.draw_indirect_first_instance
+                == vk::TRUE,
         }
     }
 }

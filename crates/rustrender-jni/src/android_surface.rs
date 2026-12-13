@@ -17,7 +17,10 @@ mod imp {
     }
 
     pub unsafe fn window_from_java_surface(env: &JNIEnv, surface: &JObject) -> *mut c_void {
-        ANativeWindow_fromSurface(env.get_raw() as *mut c_void, surface.as_raw() as *mut c_void)
+        ANativeWindow_fromSurface(
+            env.get_raw() as *mut c_void,
+            surface.as_raw() as *mut c_void,
+        )
     }
 
     pub unsafe fn release_window(window: *mut c_void) {

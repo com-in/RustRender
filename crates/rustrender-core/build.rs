@@ -11,8 +11,13 @@ fn compile_wgsl_to_spv(wgsl_path: &Path, out_dir: &Path) {
     let source = fs::read_to_string(wgsl_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", wgsl_path.display()));
 
-    let module = naga::front::wgsl::parse_str(&source)
-        .unwrap_or_else(|e| panic!("WGSL parse error in {}:\n{}", wgsl_path.display(), e.emit_to_string(&source)));
+    let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| {
+        panic!(
+            "WGSL parse error in {}:\n{}",
+            wgsl_path.display(),
+            e.emit_to_string(&source)
+        )
+    });
 
     let mut validator = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),

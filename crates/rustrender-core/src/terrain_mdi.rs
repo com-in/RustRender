@@ -91,14 +91,20 @@ impl QuadArenaAllocator {
         Self {
             capacity,
             used: 0,
-            free_list: vec![FreeSpan { offset: 0, len: capacity }],
+            free_list: vec![FreeSpan {
+                offset: 0,
+                len: capacity,
+            }],
         }
     }
 
     fn clear(&mut self) {
         self.used = 0;
         self.free_list.clear();
-        self.free_list.push(FreeSpan { offset: 0, len: self.capacity });
+        self.free_list.push(FreeSpan {
+            offset: 0,
+            len: self.capacity,
+        });
     }
 
     fn alloc(&mut self, quads: u32) -> Option<u32> {
@@ -313,7 +319,13 @@ impl TerrainMdiEngine {
 
     /// Garbage-collects stale sections beyond `max_horiz_dist_blocks` from the camera
     /// (catches async worker finishes after chunk unload / fast creative flying).
-    pub fn evict_out_of_range(&self, cam_x: f64, cam_y: f64, cam_z: f64, max_horiz_dist_blocks: f64) -> u32 {
+    pub fn evict_out_of_range(
+        &self,
+        cam_x: f64,
+        cam_y: f64,
+        cam_z: f64,
+        max_horiz_dist_blocks: f64,
+    ) -> u32 {
         let mut st = self.state.lock().unwrap();
         st.last_cam_pos = [cam_x, cam_y, cam_z];
         let max_d2 = max_horiz_dist_blocks * max_horiz_dist_blocks;
@@ -351,11 +363,15 @@ impl TerrainMdiEngine {
         }
         let st = self.state.lock().unwrap();
         let lver = if layer_id == 1 {
-            st.layer_versions[1].wrapping_mul(31).wrapping_add(st.layer_versions[2])
+            st.layer_versions[1]
+                .wrapping_mul(31)
+                .wrapping_add(st.layer_versions[2])
         } else {
             st.layer_versions[layer_id]
         };
-        st.visible_version.wrapping_mul(1_000_003).wrapping_add(lver)
+        st.visible_version
+            .wrapping_mul(1_000_003)
+            .wrapping_add(lver)
     }
 
     /// Updates the cave-occluded, BFS-ordered visible section list from Minecraft's `WorldRenderer.builtChunks`.
@@ -418,7 +434,8 @@ impl TerrainMdiEngine {
             let mut quad_buckets = vec![3u8; qn];
 
             for q in 0..qn {
-                let b = classify_quad_octant(&raw_verts[q * MC_QUAD_BYTES..(q + 1) * MC_QUAD_BYTES]);
+                let b =
+                    classify_quad_octant(&raw_verts[q * MC_QUAD_BYTES..(q + 1) * MC_QUAD_BYTES]);
                 quad_buckets[q] = b;
                 bucket_counts[b as usize] += 1;
             }
@@ -466,7 +483,11 @@ impl TerrainMdiEngine {
         let mut alloc_opt = st.allocator.alloc(quad_count);
         if alloc_opt.is_none() {
             // Reclaim all deferred frees immediately under memory pressure
-            let EngineState { ref mut deferred_frees, ref mut allocator, .. } = *st;
+            let EngineState {
+                ref mut deferred_frees,
+                ref mut allocator,
+                ..
+            } = *st;
             for q in deferred_frees.iter_mut() {
                 for (off, len) in q.drain(..) {
                     allocator.free(off, len);
@@ -690,8 +711,12 @@ impl TerrainMdiEngine {
                         if dist_sq <= 576.0
                             || aabb_in_frustum(
                                 &planes,
-                                min_x - 8.0, min_y - 8.0, min_z - 8.0,
-                                min_x + 24.0, min_y + 24.0, min_z + 24.0,
+                                min_x - 8.0,
+                                min_y - 8.0,
+                                min_z - 8.0,
+                                min_x + 24.0,
+                                min_y + 24.0,
+                                min_z + 24.0,
                             )
                         {
                             visible_scratch.push((dist_sq as u32, idx as u32));
@@ -753,12 +778,24 @@ impl TerrainMdiEngine {
                 // back-faces are aggressively culled with 0% visual artifacts!
                 let mut vis_mask: u8 = 1 << 3;
                 if sub_id <= 2 {
-                    if cam_xf >= ox - 2.125 { vis_mask |= 1 << 0; }        // +X
-                    if cam_yf >= oy - 2.125 { vis_mask |= 1 << 1; }        // +Y
-                    if cam_zf >= oz - 2.125 { vis_mask |= 1 << 2; }        // +Z
-                    if cam_zf <= oz + 18.125 { vis_mask |= 1 << 4; }       // -Z
-                    if cam_yf <= oy + 18.125 { vis_mask |= 1 << 5; }       // -Y
-                    if cam_xf <= ox + 18.125 { vis_mask |= 1 << 6; }       // -X
+                    if cam_xf >= ox - 2.125 {
+                        vis_mask |= 1 << 0;
+                    } // +X
+                    if cam_yf >= oy - 2.125 {
+                        vis_mask |= 1 << 1;
+                    } // +Y
+                    if cam_zf >= oz - 2.125 {
+                        vis_mask |= 1 << 2;
+                    } // +Z
+                    if cam_zf <= oz + 18.125 {
+                        vis_mask |= 1 << 4;
+                    } // -Z
+                    if cam_yf <= oy + 18.125 {
+                        vis_mask |= 1 << 5;
+                    } // -Y
+                    if cam_xf <= ox + 18.125 {
+                        vis_mask |= 1 << 6;
+                    } // -X
                 }
 
                 let mut emitted_for_sec = false;
@@ -799,7 +836,9 @@ impl TerrainMdiEngine {
                             run_start = b_start;
                             run_quads = cnt;
                             pending_gap_quads = 0;
-                        } else if run_start + run_quads + pending_gap_quads == b_start && pending_gap_quads <= 24 {
+                        } else if run_start + run_quads + pending_gap_quads == b_start
+                            && pending_gap_quads <= 24
+                        {
                             run_quads += pending_gap_quads + cnt;
                             pending_gap_quads = 0;
                         } else {
@@ -887,13 +926,43 @@ fn classify_quad_octant(quad_bytes: &[u8]) -> u8 {
     let y0 = f32::from_le_bytes([quad_bytes[4], quad_bytes[5], quad_bytes[6], quad_bytes[7]]);
     let z0 = f32::from_le_bytes([quad_bytes[8], quad_bytes[9], quad_bytes[10], quad_bytes[11]]);
 
-    let x1 = f32::from_le_bytes([quad_bytes[32], quad_bytes[33], quad_bytes[34], quad_bytes[35]]);
-    let y1 = f32::from_le_bytes([quad_bytes[36], quad_bytes[37], quad_bytes[38], quad_bytes[39]]);
-    let z1 = f32::from_le_bytes([quad_bytes[40], quad_bytes[41], quad_bytes[42], quad_bytes[43]]);
+    let x1 = f32::from_le_bytes([
+        quad_bytes[32],
+        quad_bytes[33],
+        quad_bytes[34],
+        quad_bytes[35],
+    ]);
+    let y1 = f32::from_le_bytes([
+        quad_bytes[36],
+        quad_bytes[37],
+        quad_bytes[38],
+        quad_bytes[39],
+    ]);
+    let z1 = f32::from_le_bytes([
+        quad_bytes[40],
+        quad_bytes[41],
+        quad_bytes[42],
+        quad_bytes[43],
+    ]);
 
-    let x2 = f32::from_le_bytes([quad_bytes[64], quad_bytes[65], quad_bytes[66], quad_bytes[67]]);
-    let y2 = f32::from_le_bytes([quad_bytes[68], quad_bytes[69], quad_bytes[70], quad_bytes[71]]);
-    let z2 = f32::from_le_bytes([quad_bytes[72], quad_bytes[73], quad_bytes[74], quad_bytes[75]]);
+    let x2 = f32::from_le_bytes([
+        quad_bytes[64],
+        quad_bytes[65],
+        quad_bytes[66],
+        quad_bytes[67],
+    ]);
+    let y2 = f32::from_le_bytes([
+        quad_bytes[68],
+        quad_bytes[69],
+        quad_bytes[70],
+        quad_bytes[71],
+    ]);
+    let z2 = f32::from_le_bytes([
+        quad_bytes[72],
+        quad_bytes[73],
+        quad_bytes[74],
+        quad_bytes[75],
+    ]);
 
     let e1x = x1 - x0;
     let e1y = y1 - y0;
@@ -916,11 +985,23 @@ fn classify_quad_octant(quad_bytes: &[u8]) -> u8 {
 
     let threshold = sum * 0.98;
     if ax >= threshold {
-        if nx > 0.0 { 0 } else { 6 }
+        if nx > 0.0 {
+            0
+        } else {
+            6
+        }
     } else if ay >= threshold {
-        if ny > 0.0 { 1 } else { 5 }
+        if ny > 0.0 {
+            1
+        } else {
+            5
+        }
     } else if az >= threshold {
-        if nz > 0.0 { 2 } else { 4 }
+        if nz > 0.0 {
+            2
+        } else {
+            4
+        }
     } else {
         3
     }
@@ -959,8 +1040,12 @@ fn extract_frustum_planes(m: &[f32; 16]) -> [[f32; 4]; 6] {
 #[inline]
 fn aabb_in_frustum(
     planes: &[[f32; 4]; 6],
-    min_x: f32, min_y: f32, min_z: f32,
-    max_x: f32, max_y: f32, max_z: f32,
+    min_x: f32,
+    min_y: f32,
+    min_z: f32,
+    max_x: f32,
+    max_y: f32,
+    max_z: f32,
 ) -> bool {
     for p in planes {
         let px = if p[0] >= 0.0 { max_x } else { min_x };
@@ -993,9 +1078,19 @@ mod tests {
     fn test_quad_classification_and_directional_culling() {
         let engine = TerrainMdiEngine::new(1024);
         // +Y top face (CCW looking from +Y): (0,1,0) -> (0,1,1) -> (1,1,1) -> (1,1,0)
-        let q_up = make_quad([[0.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 0.0]]);
+        let q_up = make_quad([
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [1.0, 1.0, 0.0],
+        ]);
         // -Y bottom face
-        let q_down = make_quad([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.0, 1.0]]);
+        let q_down = make_quad([
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0],
+        ]);
         assert_eq!(classify_quad_octant(&q_up), 1);
         assert_eq!(classify_quad_octant(&q_down), 5);
 
@@ -1007,15 +1102,14 @@ mod tests {
         // Camera above section (y = 32): should draw +Y (1 quad) and cull -Y (1 quad)!
         // Identity MVP covers [-1,1], so let's use a wide orthographic MVP covering [-100,100]
         let mvp = [
-            0.01, 0.0, 0.0, 0.0,
-            0.0, 0.01, 0.0, 0.0,
-            0.0, 0.0, 0.01, 0.0,
-            0.0, 0.0, 0.0, 1.0,
+            0.01, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 1.0,
         ];
         let mut cmds = [DrawElementsIndirectCommand::default(); 8];
         let mut offs = [[0.0f32; 4]; 8];
         let mut stats = MdiFrameStats::default();
-        let n = engine.build_layer_draws(0, 8.0, 32.0, 8.0, 0, 0, 0, &mvp, &mut cmds, &mut offs, &mut stats);
+        let n = engine.build_layer_draws(
+            0, 8.0, 32.0, 8.0, 0, 0, 0, &mvp, &mut cmds, &mut offs, &mut stats,
+        );
         assert_eq!(n, 1);
         assert_eq!(stats.drawn_quads, 1);
         assert_eq!(stats.culled_quads, 1);

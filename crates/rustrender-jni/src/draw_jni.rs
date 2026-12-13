@@ -127,8 +127,9 @@ pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeSub
     if vertex_ptr == 0 || index_ptr == 0 || vertex_count <= 0 || index_count <= 0 {
         return;
     }
-    let verts =
-        unsafe { std::slice::from_raw_parts(vertex_ptr as *const EntityVertex, vertex_count as usize) };
+    let verts = unsafe {
+        std::slice::from_raw_parts(vertex_ptr as *const EntityVertex, vertex_count as usize)
+    };
     let inds = unsafe { std::slice::from_raw_parts(index_ptr as *const u32, index_count as usize) };
     with_renderer(handle, |r| {
         r.submit_entity_batch(
@@ -178,8 +179,9 @@ pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeSub
     if vertex_ptr == 0 || index_ptr == 0 || vertex_count <= 0 || index_count <= 0 {
         return;
     }
-    let verts =
-        unsafe { std::slice::from_raw_parts(vertex_ptr as *const GuiVertex, vertex_count as usize) };
+    let verts = unsafe {
+        std::slice::from_raw_parts(vertex_ptr as *const GuiVertex, vertex_count as usize)
+    };
     let inds = unsafe { std::slice::from_raw_parts(index_ptr as *const u32, index_count as usize) };
     with_renderer(handle, |r| {
         r.submit_gui_batch(tex_id as u32, verts, inds);

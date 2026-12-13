@@ -37,7 +37,14 @@ impl SwapchainTarget {
         if inst.surface == vk::SurfaceKHR::null() {
             Self::new_headless(dev, width.max(1), height.max(1), depth_format, render_pass)
         } else {
-            Self::new_windowed(inst, dev, width.max(1), height.max(1), depth_format, render_pass)
+            Self::new_windowed(
+                inst,
+                dev,
+                width.max(1),
+                height.max(1),
+                depth_format,
+                render_pass,
+            )
         }
     }
 
@@ -61,8 +68,14 @@ impl SwapchainTarget {
             vk::MemoryPropertyFlags::empty(),
         )?;
 
-        let color_view = Self::create_view(&dev.device, color_img, color_format, vk::ImageAspectFlags::COLOR)?;
-        let (depth_image, depth_memory, depth_view) = Self::create_depth(dev, extent, depth_format)?;
+        let color_view = Self::create_view(
+            &dev.device,
+            color_img,
+            color_format,
+            vk::ImageAspectFlags::COLOR,
+        )?;
+        let (depth_image, depth_memory, depth_view) =
+            Self::create_depth(dev, extent, depth_format)?;
 
         let mut target = Self {
             is_headless: true,
@@ -101,10 +114,8 @@ impl SwapchainTarget {
             .ok_or_else(|| RenderError::InvalidConfig("Missing surface loader".into()))?;
 
         let caps = unsafe {
-            surface_loader.get_physical_device_surface_capabilities(
-                dev.physical_device,
-                inst.surface,
-            )
+            surface_loader
+                .get_physical_device_surface_capabilities(dev.physical_device, inst.surface)
         }
         .map_err(|e| RenderError::Vulkan("get_physical_device_surface_capabilities", e))?;
 
@@ -224,7 +235,8 @@ impl SwapchainTarget {
             )?);
         }
 
-        let (depth_image, depth_memory, depth_view) = Self::create_depth(dev, extent, depth_format)?;
+        let (depth_image, depth_memory, depth_view) =
+            Self::create_depth(dev, extent, depth_format)?;
 
         let mut target = Self {
             is_headless: false,

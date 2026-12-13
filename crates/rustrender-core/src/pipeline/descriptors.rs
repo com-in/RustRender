@@ -135,7 +135,11 @@ impl DescriptorSystem {
             .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
             .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
             .anisotropy_enable(use_aniso)
-            .max_anisotropy(if use_aniso { dev.profile.max_anisotropy } else { 1.0 })
+            .max_anisotropy(if use_aniso {
+                dev.profile.max_anisotropy
+            } else {
+                1.0
+            })
             .max_lod(vk::LOD_CLAMP_NONE);
         let nearest_sampler = unsafe { dev.device.create_sampler(&nearest_info, None) }
             .map_err(|e| RenderError::Vulkan("vkCreateSampler(nearest)", e))?;
@@ -245,7 +249,11 @@ impl DescriptorSystem {
             sky_sets,
             particle_sets,
             cached_chunk_views: vec![
-                (vk::ImageView::null(), vk::ImageView::null(), vk::ImageView::null());
+                (
+                    vk::ImageView::null(),
+                    vk::ImageView::null(),
+                    vk::ImageView::null()
+                );
                 frames
             ],
             cached_particle_views: vec![(vk::ImageView::null(), vk::ImageView::null()); frames],
@@ -254,7 +262,11 @@ impl DescriptorSystem {
         })
     }
 
-    pub fn reset_frame_pool(&self, device: &ash::Device, frame_index: usize) -> Result<(), RenderError> {
+    pub fn reset_frame_pool(
+        &self,
+        device: &ash::Device,
+        frame_index: usize,
+    ) -> Result<(), RenderError> {
         let pool = self.frame_pools[frame_index % self.frame_pools.len()];
         unsafe { device.reset_descriptor_pool(pool, vk::DescriptorPoolResetFlags::empty()) }
             .map_err(|e| RenderError::Vulkan("vkResetDescriptorPool", e))

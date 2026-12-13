@@ -100,7 +100,13 @@ impl TextureRegistry {
         self.queue_upload(TEX_DEFAULT_BLOCK_ATLAS, 64, 64, atlas);
     }
 
-    pub fn queue_upload(&mut self, texture_id: u32, width: u32, height: u32, rgba8_pixels: Vec<u8>) {
+    pub fn queue_upload(
+        &mut self,
+        texture_id: u32,
+        width: u32,
+        height: u32,
+        rgba8_pixels: Vec<u8>,
+    ) {
         if width == 0 || height == 0 || rgba8_pixels.len() < (width * height * 4) as usize {
             return;
         }

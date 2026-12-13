@@ -232,7 +232,9 @@ impl CameraState {
         let final_vp = pre_rotation * base_vp;
 
         // Build directional sun orthographic shadow matrix centered on camera (camera-relative space)
-        let sun = self.sun_dir.normalize_or(Vec3::new(0.45, 0.75, 0.48).normalize());
+        let sun = self
+            .sun_dir
+            .normalize_or(Vec3::new(0.45, 0.75, 0.48).normalize());
         let up = if sun.y.abs() > 0.98 { Vec3::Z } else { Vec3::Y };
         let extent = self.shader_config.shadow_distance.clamp(32.0, 192.0);
         let sun_view = Mat4::look_at_rh(sun * extent, Vec3::ZERO, up);

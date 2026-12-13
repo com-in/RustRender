@@ -381,36 +381,81 @@ extern "system" fn hook_gl_bind_textures(first: GLuint, count: GLsizei, textures
     }
     let p = REAL_BIND_TEXTURES.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLuint, GLsizei, *const GLuint) = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLuint, GLsizei, *const GLuint) =
+            unsafe { std::mem::transmute(p) };
         f(first, count, textures);
     }
 }
 
 extern "system" fn hook_gl_tex_image_2d(
-    target: GLenum, level: GLint, internalformat: GLint, width: GLsizei, height: GLsizei,
-    border: GLint, format: GLenum, ty: GLenum, pixels: *const c_void,
+    target: GLenum,
+    level: GLint,
+    internalformat: GLint,
+    width: GLsizei,
+    height: GLsizei,
+    border: GLint,
+    format: GLenum,
+    ty: GLenum,
+    pixels: *const c_void,
 ) {
     SHARED.bump_call();
     SHARED.total_tex_uploads.fetch_add(1, Ordering::Relaxed);
     let p = REAL_TEX_IMAGE_2D.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, *const c_void) =
-            unsafe { std::mem::transmute(p) };
-        f(target, level, internalformat, width, height, border, format, ty, pixels);
+        let f: extern "system" fn(
+            GLenum,
+            GLint,
+            GLint,
+            GLsizei,
+            GLsizei,
+            GLint,
+            GLenum,
+            GLenum,
+            *const c_void,
+        ) = unsafe { std::mem::transmute(p) };
+        f(
+            target,
+            level,
+            internalformat,
+            width,
+            height,
+            border,
+            format,
+            ty,
+            pixels,
+        );
     }
 }
 
 extern "system" fn hook_gl_tex_sub_image_2d(
-    target: GLenum, level: GLint, xoffset: GLint, yoffset: GLint, width: GLsizei, height: GLsizei,
-    format: GLenum, ty: GLenum, pixels: *const c_void,
+    target: GLenum,
+    level: GLint,
+    xoffset: GLint,
+    yoffset: GLint,
+    width: GLsizei,
+    height: GLsizei,
+    format: GLenum,
+    ty: GLenum,
+    pixels: *const c_void,
 ) {
     SHARED.bump_call();
     SHARED.total_tex_uploads.fetch_add(1, Ordering::Relaxed);
     let p = REAL_TEX_SUB_IMAGE_2D.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, *const c_void) =
-            unsafe { std::mem::transmute(p) };
-        f(target, level, xoffset, yoffset, width, height, format, ty, pixels);
+        let f: extern "system" fn(
+            GLenum,
+            GLint,
+            GLint,
+            GLint,
+            GLsizei,
+            GLsizei,
+            GLenum,
+            GLenum,
+            *const c_void,
+        ) = unsafe { std::mem::transmute(p) };
+        f(
+            target, level, xoffset, yoffset, width, height, format, ty, pixels,
+        );
     }
 }
 
@@ -476,7 +521,9 @@ extern "system" fn hook_gl_link_program(program: GLuint) {
 
 extern "system" fn hook_gl_use_program(program: GLuint) {
     SHARED.bump_state();
-    SHARED.active_program.store(program as i32, Ordering::Relaxed);
+    SHARED
+        .active_program
+        .store(program as i32, Ordering::Relaxed);
     let p = REAL_USE_PROGRAM.load(Ordering::Relaxed);
     if p != 0 {
         let f: extern "system" fn(GLuint) = unsafe { std::mem::transmute(p) };
@@ -484,7 +531,11 @@ extern "system" fn hook_gl_use_program(program: GLuint) {
     }
 }
 
-extern "system" fn hook_gl_use_program_stages(pipeline: GLuint, stages: GLbitfield, program: GLuint) {
+extern "system" fn hook_gl_use_program_stages(
+    pipeline: GLuint,
+    stages: GLbitfield,
+    program: GLuint,
+) {
     SHARED.bump_state();
     let p = REAL_USE_PROGRAM_STAGES.load(Ordering::Relaxed);
     if p != 0 {
@@ -550,7 +601,11 @@ extern "system" fn hook_gl_bind_buffer_base(target: GLenum, index: GLuint, buffe
 }
 
 extern "system" fn hook_gl_bind_buffer_range(
-    target: GLenum, index: GLuint, buffer: GLuint, offset: GLintptr, size: GLsizeiptr,
+    target: GLenum,
+    index: GLuint,
+    buffer: GLuint,
+    offset: GLintptr,
+    size: GLsizeiptr,
 ) {
     SHARED.bump_state();
     let p = REAL_BIND_BUFFER_RANGE.load(Ordering::Relaxed);
@@ -561,7 +616,12 @@ extern "system" fn hook_gl_bind_buffer_range(
     }
 }
 
-extern "system" fn hook_gl_buffer_data(target: GLenum, size: GLsizeiptr, data: *const c_void, usage: GLenum) {
+extern "system" fn hook_gl_buffer_data(
+    target: GLenum,
+    size: GLsizeiptr,
+    data: *const c_void,
+    usage: GLenum,
+) {
     SHARED.bump_call();
     SHARED.total_buffer_uploads.fetch_add(1, Ordering::Relaxed);
     let p = REAL_BUFFER_DATA.load(Ordering::Relaxed);
@@ -573,7 +633,10 @@ extern "system" fn hook_gl_buffer_data(target: GLenum, size: GLsizeiptr, data: *
 }
 
 extern "system" fn hook_gl_buffer_sub_data(
-    target: GLenum, offset: GLintptr, size: GLsizeiptr, data: *const c_void,
+    target: GLenum,
+    offset: GLintptr,
+    size: GLsizeiptr,
+    data: *const c_void,
 ) {
     SHARED.bump_call();
     SHARED.total_buffer_uploads.fetch_add(1, Ordering::Relaxed);
@@ -586,7 +649,10 @@ extern "system" fn hook_gl_buffer_sub_data(
 }
 
 extern "system" fn hook_gl_buffer_storage(
-    target: GLenum, size: GLsizeiptr, data: *const c_void, flags: GLbitfield,
+    target: GLenum,
+    size: GLsizeiptr,
+    data: *const c_void,
+    flags: GLbitfield,
 ) {
     SHARED.bump_call();
     SHARED.total_buffer_uploads.fetch_add(1, Ordering::Relaxed);
@@ -602,14 +668,18 @@ extern "system" fn hook_gl_map_buffer(target: GLenum, access: GLenum) -> *mut c_
     SHARED.bump_call();
     let p = REAL_MAP_BUFFER.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLenum, GLenum) -> *mut c_void = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLenum, GLenum) -> *mut c_void =
+            unsafe { std::mem::transmute(p) };
         return f(target, access);
     }
     std::ptr::null_mut()
 }
 
 extern "system" fn hook_gl_map_buffer_range(
-    target: GLenum, offset: GLintptr, length: GLsizeiptr, access: GLbitfield,
+    target: GLenum,
+    offset: GLintptr,
+    length: GLsizeiptr,
+    access: GLbitfield,
 ) -> *mut c_void {
     SHARED.bump_call();
     let p = REAL_MAP_BUFFER_RANGE.load(Ordering::Relaxed);
@@ -632,7 +702,10 @@ extern "system" fn hook_gl_unmap_buffer(target: GLenum) -> GLboolean {
 }
 
 extern "system" fn hook_gl_named_buffer_data(
-    buffer: GLuint, size: GLsizeiptr, data: *const c_void, usage: GLenum,
+    buffer: GLuint,
+    size: GLsizeiptr,
+    data: *const c_void,
+    usage: GLenum,
 ) {
     SHARED.bump_call();
     SHARED.total_buffer_uploads.fetch_add(1, Ordering::Relaxed);
@@ -645,7 +718,10 @@ extern "system" fn hook_gl_named_buffer_data(
 }
 
 extern "system" fn hook_gl_named_buffer_sub_data(
-    buffer: GLuint, offset: GLintptr, size: GLsizeiptr, data: *const c_void,
+    buffer: GLuint,
+    offset: GLintptr,
+    size: GLsizeiptr,
+    data: *const c_void,
 ) {
     SHARED.bump_call();
     SHARED.total_buffer_uploads.fetch_add(1, Ordering::Relaxed);
@@ -658,7 +734,10 @@ extern "system" fn hook_gl_named_buffer_sub_data(
 }
 
 extern "system" fn hook_gl_named_buffer_storage(
-    buffer: GLuint, size: GLsizeiptr, data: *const c_void, flags: GLbitfield,
+    buffer: GLuint,
+    size: GLsizeiptr,
+    data: *const c_void,
+    flags: GLbitfield,
 ) {
     SHARED.bump_call();
     SHARED.total_buffer_uploads.fetch_add(1, Ordering::Relaxed);
@@ -689,7 +768,12 @@ extern "system" fn hook_gl_delete_vertex_arrays(n: GLsizei, arrays: *const GLuin
         let slice = unsafe { std::slice::from_raw_parts(arrays, n as usize) };
         for &id in slice {
             if id != 0 {
-                let _ = SHARED.active_vao.compare_exchange(id as i32, 0, Ordering::Relaxed, Ordering::Relaxed);
+                let _ = SHARED.active_vao.compare_exchange(
+                    id as i32,
+                    0,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                );
             }
         }
     }
@@ -731,8 +815,18 @@ extern "system" fn hook_gl_delete_framebuffers(n: GLsizei, framebuffers: *const 
         for &id in slice {
             if id != 0 {
                 let id_i = id as i32;
-                let _ = SHARED.active_draw_fbo.compare_exchange(id_i, 0, Ordering::Relaxed, Ordering::Relaxed);
-                let _ = SHARED.active_read_fbo.compare_exchange(id_i, 0, Ordering::Relaxed, Ordering::Relaxed);
+                let _ = SHARED.active_draw_fbo.compare_exchange(
+                    id_i,
+                    0,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                );
+                let _ = SHARED.active_read_fbo.compare_exchange(
+                    id_i,
+                    0,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                );
             }
         }
     }
@@ -763,27 +857,51 @@ extern "system" fn hook_gl_bind_framebuffer(target: GLenum, framebuffer: GLuint)
 }
 
 extern "system" fn hook_gl_framebuffer_texture_2d(
-    target: GLenum, attachment: GLenum, textarget: GLenum, texture: GLuint, level: GLint,
+    target: GLenum,
+    attachment: GLenum,
+    textarget: GLenum,
+    texture: GLuint,
+    level: GLint,
 ) {
     SHARED.bump_state();
     let p = REAL_FRAMEBUFFER_TEXTURE_2D.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLenum, GLenum, GLenum, GLuint, GLint) = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLenum, GLenum, GLenum, GLuint, GLint) =
+            unsafe { std::mem::transmute(p) };
         f(target, attachment, textarget, texture, level);
     }
 }
 
 extern "system" fn hook_gl_blit_framebuffer(
-    src_x0: GLint, src_y0: GLint, src_x1: GLint, src_y1: GLint,
-    dst_x0: GLint, dst_y0: GLint, dst_x1: GLint, dst_y1: GLint,
-    mask: GLbitfield, filter: GLenum,
+    src_x0: GLint,
+    src_y0: GLint,
+    src_x1: GLint,
+    src_y1: GLint,
+    dst_x0: GLint,
+    dst_y0: GLint,
+    dst_x1: GLint,
+    dst_y1: GLint,
+    mask: GLbitfield,
+    filter: GLenum,
 ) {
     SHARED.bump_call();
     let p = REAL_BLIT_FRAMEBUFFER.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum) =
-            unsafe { std::mem::transmute(p) };
-        f(src_x0, src_y0, src_x1, src_y1, dst_x0, dst_y0, dst_x1, dst_y1, mask, filter);
+        let f: extern "system" fn(
+            GLint,
+            GLint,
+            GLint,
+            GLint,
+            GLint,
+            GLint,
+            GLint,
+            GLint,
+            GLbitfield,
+            GLenum,
+        ) = unsafe { std::mem::transmute(p) };
+        f(
+            src_x0, src_y0, src_x1, src_y1, dst_x0, dst_y0, dst_x1, dst_y1, mask, filter,
+        );
     }
 }
 
@@ -815,13 +933,12 @@ extern "system" fn hook_gl_blend_func(sfactor: GLenum, dfactor: GLenum) {
     }
 }
 
-extern "system" fn hook_gl_blend_func_separate(
-    srgb: GLenum, drgb: GLenum, sa: GLenum, da: GLenum,
-) {
+extern "system" fn hook_gl_blend_func_separate(srgb: GLenum, drgb: GLenum, sa: GLenum, da: GLenum) {
     SHARED.bump_state();
     let p = REAL_BLEND_FUNC_SEPARATE.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLenum, GLenum, GLenum, GLenum) = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLenum, GLenum, GLenum, GLenum) =
+            unsafe { std::mem::transmute(p) };
         f(srgb, drgb, sa, da);
     }
 }
@@ -867,7 +984,8 @@ extern "system" fn hook_gl_viewport(x: GLint, y: GLint, w: GLsizei, h: GLsizei) 
     SHARED.bump_state();
     let p = REAL_VIEWPORT.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLint, GLint, GLsizei, GLsizei) = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLint, GLint, GLsizei, GLsizei) =
+            unsafe { std::mem::transmute(p) };
         f(x, y, w, h);
     }
 }
@@ -876,7 +994,8 @@ extern "system" fn hook_gl_scissor(x: GLint, y: GLint, w: GLsizei, h: GLsizei) {
     SHARED.bump_state();
     let p = REAL_SCISSOR.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLint, GLint, GLsizei, GLsizei) = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLint, GLint, GLsizei, GLsizei) =
+            unsafe { std::mem::transmute(p) };
         f(x, y, w, h);
     }
 }
@@ -892,7 +1011,12 @@ extern "system" fn hook_gl_draw_arrays(mode: GLenum, first: GLint, count: GLsize
     }
 }
 
-extern "system" fn hook_gl_draw_elements(mode: GLenum, count: GLsizei, ty: GLenum, indices: *const c_void) {
+extern "system" fn hook_gl_draw_elements(
+    mode: GLenum,
+    count: GLsizei,
+    ty: GLenum,
+    indices: *const c_void,
+) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
     let p = REAL_DRAW_ELEMENTS.load(Ordering::Relaxed);
@@ -904,7 +1028,11 @@ extern "system" fn hook_gl_draw_elements(mode: GLenum, count: GLsizei, ty: GLenu
 }
 
 extern "system" fn hook_gl_draw_elements_base_vertex(
-    mode: GLenum, count: GLsizei, ty: GLenum, indices: *const c_void, basevertex: GLint,
+    mode: GLenum,
+    count: GLsizei,
+    ty: GLenum,
+    indices: *const c_void,
+    basevertex: GLint,
 ) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
@@ -917,19 +1045,27 @@ extern "system" fn hook_gl_draw_elements_base_vertex(
 }
 
 extern "system" fn hook_gl_draw_arrays_instanced(
-    mode: GLenum, first: GLint, count: GLsizei, instancecount: GLsizei,
+    mode: GLenum,
+    first: GLint,
+    count: GLsizei,
+    instancecount: GLsizei,
 ) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
     let p = REAL_DRAW_ARRAYS_INSTANCED.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLenum, GLint, GLsizei, GLsizei) = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLenum, GLint, GLsizei, GLsizei) =
+            unsafe { std::mem::transmute(p) };
         f(mode, first, count, instancecount);
     }
 }
 
 extern "system" fn hook_gl_draw_elements_instanced(
-    mode: GLenum, count: GLsizei, ty: GLenum, indices: *const c_void, instancecount: GLsizei,
+    mode: GLenum,
+    count: GLsizei,
+    ty: GLenum,
+    indices: *const c_void,
+    instancecount: GLsizei,
 ) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
@@ -942,8 +1078,12 @@ extern "system" fn hook_gl_draw_elements_instanced(
 }
 
 extern "system" fn hook_gl_draw_elements_instanced_base_vertex(
-    mode: GLenum, count: GLsizei, ty: GLenum, indices: *const c_void,
-    instancecount: GLsizei, basevertex: GLint,
+    mode: GLenum,
+    count: GLsizei,
+    ty: GLenum,
+    indices: *const c_void,
+    instancecount: GLsizei,
+    basevertex: GLint,
 ) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
@@ -956,8 +1096,13 @@ extern "system" fn hook_gl_draw_elements_instanced_base_vertex(
 }
 
 extern "system" fn hook_gl_draw_elements_instanced_base_vertex_base_instance(
-    mode: GLenum, count: GLsizei, ty: GLenum, indices: *const c_void,
-    instancecount: GLsizei, basevertex: GLint, baseinstance: GLuint,
+    mode: GLenum,
+    count: GLsizei,
+    ty: GLenum,
+    indices: *const c_void,
+    instancecount: GLsizei,
+    basevertex: GLint,
+    baseinstance: GLuint,
 ) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
@@ -965,22 +1110,39 @@ extern "system" fn hook_gl_draw_elements_instanced_base_vertex_base_instance(
     if p != 0 {
         let f: extern "system" fn(GLenum, GLsizei, GLenum, *const c_void, GLsizei, GLint, GLuint) =
             unsafe { std::mem::transmute(p) };
-        f(mode, count, ty, indices, instancecount, basevertex, baseinstance);
+        f(
+            mode,
+            count,
+            ty,
+            indices,
+            instancecount,
+            basevertex,
+            baseinstance,
+        );
     }
 }
 
-extern "system" fn hook_gl_draw_elements_indirect(mode: GLenum, ty: GLenum, indirect: *const c_void) {
+extern "system" fn hook_gl_draw_elements_indirect(
+    mode: GLenum,
+    ty: GLenum,
+    indirect: *const c_void,
+) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
     let p = REAL_DRAW_ELEMENTS_INDIRECT.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLenum, GLenum, *const c_void) = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLenum, GLenum, *const c_void) =
+            unsafe { std::mem::transmute(p) };
         f(mode, ty, indirect);
     }
 }
 
 extern "system" fn hook_gl_multi_draw_elements_indirect(
-    mode: GLenum, ty: GLenum, indirect: *const c_void, drawcount: GLsizei, stride: GLsizei,
+    mode: GLenum,
+    ty: GLenum,
+    indirect: *const c_void,
+    drawcount: GLsizei,
+    stride: GLsizei,
 ) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
@@ -993,7 +1155,10 @@ extern "system" fn hook_gl_multi_draw_elements_indirect(
 }
 
 extern "system" fn hook_gl_multi_draw_arrays_indirect(
-    mode: GLenum, indirect: *const c_void, drawcount: GLsizei, stride: GLsizei,
+    mode: GLenum,
+    indirect: *const c_void,
+    drawcount: GLsizei,
+    stride: GLsizei,
 ) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
@@ -1006,8 +1171,12 @@ extern "system" fn hook_gl_multi_draw_arrays_indirect(
 }
 
 extern "system" fn hook_gl_multi_draw_elements_indirect_count(
-    mode: GLenum, ty: GLenum, indirect: *const c_void, drawcount: GLintptr,
-    maxdrawcount: GLsizei, stride: GLsizei,
+    mode: GLenum,
+    ty: GLenum,
+    indirect: *const c_void,
+    drawcount: GLintptr,
+    maxdrawcount: GLsizei,
+    stride: GLsizei,
 ) {
     SHARED.bump_call();
     SHARED.total_draw_calls.fetch_add(1, Ordering::Relaxed);
@@ -1035,12 +1204,17 @@ extern "system" fn hook_gl_fence_sync(condition: GLenum, flags: GLbitfield) -> G
     std::ptr::null_mut()
 }
 
-extern "system" fn hook_gl_client_wait_sync(sync: GLsync, flags: GLbitfield, timeout: GLuint64) -> GLenum {
+extern "system" fn hook_gl_client_wait_sync(
+    sync: GLsync,
+    flags: GLbitfield,
+    timeout: GLuint64,
+) -> GLenum {
     SHARED.bump_call();
     SHARED.total_sync_ops.fetch_add(1, Ordering::Relaxed);
     let p = REAL_CLIENT_WAIT_SYNC.load(Ordering::Relaxed);
     if p != 0 {
-        let f: extern "system" fn(GLsync, GLbitfield, GLuint64) -> GLenum = unsafe { std::mem::transmute(p) };
+        let f: extern "system" fn(GLsync, GLbitfield, GLuint64) -> GLenum =
+            unsafe { std::mem::transmute(p) };
         return f(sync, flags, timeout);
     }
     0x911D // GL_WAIT_FAILED (honest failure, never fake GL_ALREADY_SIGNALED)
@@ -1100,7 +1274,9 @@ extern "system" fn hook_gl_finish() {
 
 // --- ERROR REPORTING ---
 extern "system" fn hook_gl_get_error() -> GLenum {
-    let pending = SHARED.pending_compat_error.swap(GL_NO_ERROR, Ordering::Relaxed);
+    let pending = SHARED
+        .pending_compat_error
+        .swap(GL_NO_ERROR, Ordering::Relaxed);
     if pending != GL_NO_ERROR {
         return pending;
     }
@@ -1120,7 +1296,9 @@ extern "system" fn hook_unsupported_gl_begin(mode: GLenum) {
         let f: extern "system" fn(GLenum) = unsafe { std::mem::transmute(p) };
         f(mode);
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1131,7 +1309,9 @@ extern "system" fn hook_unsupported_gl_end() {
         let f: extern "system" fn() = unsafe { std::mem::transmute(p) };
         f();
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1142,7 +1322,9 @@ extern "system" fn hook_unsupported_gl_new_list(list: GLuint, mode: GLenum) {
         let f: extern "system" fn(GLuint, GLenum) = unsafe { std::mem::transmute(p) };
         f(list, mode);
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1153,7 +1335,9 @@ extern "system" fn hook_unsupported_gl_end_list() {
         let f: extern "system" fn() = unsafe { std::mem::transmute(p) };
         f();
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1164,7 +1348,9 @@ extern "system" fn hook_unsupported_gl_call_list(list: GLuint) {
         let f: extern "system" fn(GLuint) = unsafe { std::mem::transmute(p) };
         f(list);
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1175,7 +1361,9 @@ extern "system" fn hook_unsupported_gl_push_attrib(mask: GLbitfield) {
         let f: extern "system" fn(GLbitfield) = unsafe { std::mem::transmute(p) };
         f(mask);
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1186,7 +1374,9 @@ extern "system" fn hook_unsupported_gl_pop_attrib() {
         let f: extern "system" fn() = unsafe { std::mem::transmute(p) };
         f();
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1197,7 +1387,9 @@ extern "system" fn hook_unsupported_gl_push_client_attrib(mask: GLbitfield) {
         let f: extern "system" fn(GLbitfield) = unsafe { std::mem::transmute(p) };
         f(mask);
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1208,12 +1400,18 @@ extern "system" fn hook_unsupported_gl_pop_client_attrib() {
         let f: extern "system" fn() = unsafe { std::mem::transmute(p) };
         f();
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
 extern "system" fn hook_unsupported_gl_draw_pixels(
-    w: GLsizei, h: GLsizei, format: GLenum, ty: GLenum, pixels: *const c_void,
+    w: GLsizei,
+    h: GLsizei,
+    format: GLenum,
+    ty: GLenum,
+    pixels: *const c_void,
 ) {
     record_unsupported("glDrawPixels");
     let p = REAL_DRAW_PIXELS.load(Ordering::Relaxed);
@@ -1222,12 +1420,19 @@ extern "system" fn hook_unsupported_gl_draw_pixels(
             unsafe { std::mem::transmute(p) };
         f(w, h, format, ty, pixels);
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
 extern "system" fn hook_unsupported_gl_bitmap(
-    w: GLsizei, h: GLsizei, xorig: GLfloat, yorig: GLfloat, xmove: GLfloat, ymove: GLfloat,
+    w: GLsizei,
+    h: GLsizei,
+    xorig: GLfloat,
+    yorig: GLfloat,
+    xmove: GLfloat,
+    ymove: GLfloat,
     bitmap: *const u8,
 ) {
     record_unsupported("glBitmap");
@@ -1237,7 +1442,9 @@ extern "system" fn hook_unsupported_gl_bitmap(
             unsafe { std::mem::transmute(p) };
         f(w, h, xorig, yorig, xmove, ymove, bitmap);
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1248,7 +1455,9 @@ extern "system" fn hook_unsupported_gl_accum(op: GLenum, value: GLfloat) {
         let f: extern "system" fn(GLenum, GLfloat) = unsafe { std::mem::transmute(p) };
         f(op, value);
     } else {
-        SHARED.pending_compat_error.store(GL_INVALID_OPERATION, Ordering::Relaxed);
+        SHARED
+            .pending_compat_error
+            .store(GL_INVALID_OPERATION, Ordering::Relaxed);
     }
 }
 
@@ -1275,50 +1484,118 @@ pub fn wrap_proc_address(name: &str, real_addr: usize) -> usize {
         // Textures
         "glGenTextures" => wrap_sym!(REAL_GEN_TEXTURES, hook_gl_gen_textures, real_addr),
         "glDeleteTextures" => wrap_sym!(REAL_DELETE_TEXTURES, hook_gl_delete_textures, real_addr),
-        "glActiveTexture" | "glActiveTextureARB" => wrap_sym!(REAL_ACTIVE_TEXTURE, hook_gl_active_texture, real_addr),
+        "glActiveTexture" | "glActiveTextureARB" => {
+            wrap_sym!(REAL_ACTIVE_TEXTURE, hook_gl_active_texture, real_addr)
+        }
         "glBindTexture" => wrap_sym!(REAL_BIND_TEXTURE, hook_gl_bind_texture, real_addr),
-        "glBindTextureUnit" => wrap_sym!(REAL_BIND_TEXTURE_UNIT, hook_gl_bind_texture_unit, real_addr),
+        "glBindTextureUnit" => {
+            wrap_sym!(REAL_BIND_TEXTURE_UNIT, hook_gl_bind_texture_unit, real_addr)
+        }
         "glBindTextures" => wrap_sym!(REAL_BIND_TEXTURES, hook_gl_bind_textures, real_addr),
         "glTexImage2D" => wrap_sym!(REAL_TEX_IMAGE_2D, hook_gl_tex_image_2d, real_addr),
         "glTexSubImage2D" => wrap_sym!(REAL_TEX_SUB_IMAGE_2D, hook_gl_tex_sub_image_2d, real_addr),
         "glTexParameteri" => wrap_sym!(REAL_TEX_PARAMETER_I, hook_gl_tex_parameter_i, real_addr),
-        "glGenerateMipmap" | "glGenerateMipmapEXT" => wrap_sym!(REAL_GENERATE_MIPMAP, hook_gl_generate_mipmap, real_addr),
+        "glGenerateMipmap" | "glGenerateMipmapEXT" => {
+            wrap_sym!(REAL_GENERATE_MIPMAP, hook_gl_generate_mipmap, real_addr)
+        }
         // Shaders & Programs
         "glCreateProgram" => wrap_sym!(REAL_CREATE_PROGRAM, hook_gl_create_program, real_addr),
         "glDeleteProgram" => wrap_sym!(REAL_DELETE_PROGRAM, hook_gl_delete_program, real_addr),
         "glLinkProgram" => wrap_sym!(REAL_LINK_PROGRAM, hook_gl_link_program, real_addr),
         "glUseProgram" => wrap_sym!(REAL_USE_PROGRAM, hook_gl_use_program, real_addr),
-        "glUseProgramStages" => wrap_sym!(REAL_USE_PROGRAM_STAGES, hook_gl_use_program_stages, real_addr),
-        "glBindProgramPipeline" => wrap_sym!(REAL_BIND_PROGRAM_PIPELINE, hook_gl_bind_program_pipeline, real_addr),
+        "glUseProgramStages" => wrap_sym!(
+            REAL_USE_PROGRAM_STAGES,
+            hook_gl_use_program_stages,
+            real_addr
+        ),
+        "glBindProgramPipeline" => wrap_sym!(
+            REAL_BIND_PROGRAM_PIPELINE,
+            hook_gl_bind_program_pipeline,
+            real_addr
+        ),
         // Buffers & VAOs
-        "glGenBuffers" | "glGenBuffersARB" => wrap_sym!(REAL_GEN_BUFFERS, hook_gl_gen_buffers, real_addr),
-        "glDeleteBuffers" | "glDeleteBuffersARB" => wrap_sym!(REAL_DELETE_BUFFERS, hook_gl_delete_buffers, real_addr),
-        "glBindBuffer" | "glBindBufferARB" => wrap_sym!(REAL_BIND_BUFFER, hook_gl_bind_buffer, real_addr),
+        "glGenBuffers" | "glGenBuffersARB" => {
+            wrap_sym!(REAL_GEN_BUFFERS, hook_gl_gen_buffers, real_addr)
+        }
+        "glDeleteBuffers" | "glDeleteBuffersARB" => {
+            wrap_sym!(REAL_DELETE_BUFFERS, hook_gl_delete_buffers, real_addr)
+        }
+        "glBindBuffer" | "glBindBufferARB" => {
+            wrap_sym!(REAL_BIND_BUFFER, hook_gl_bind_buffer, real_addr)
+        }
         "glBindBufferBase" => wrap_sym!(REAL_BIND_BUFFER_BASE, hook_gl_bind_buffer_base, real_addr),
-        "glBindBufferRange" => wrap_sym!(REAL_BIND_BUFFER_RANGE, hook_gl_bind_buffer_range, real_addr),
-        "glBufferData" | "glBufferDataARB" => wrap_sym!(REAL_BUFFER_DATA, hook_gl_buffer_data, real_addr),
-        "glBufferSubData" | "glBufferSubDataARB" => wrap_sym!(REAL_BUFFER_SUB_DATA, hook_gl_buffer_sub_data, real_addr),
-        "glBufferStorage" | "glBufferStorageARB" => wrap_sym!(REAL_BUFFER_STORAGE, hook_gl_buffer_storage, real_addr),
-        "glMapBuffer" | "glMapBufferARB" => wrap_sym!(REAL_MAP_BUFFER, hook_gl_map_buffer, real_addr),
+        "glBindBufferRange" => {
+            wrap_sym!(REAL_BIND_BUFFER_RANGE, hook_gl_bind_buffer_range, real_addr)
+        }
+        "glBufferData" | "glBufferDataARB" => {
+            wrap_sym!(REAL_BUFFER_DATA, hook_gl_buffer_data, real_addr)
+        }
+        "glBufferSubData" | "glBufferSubDataARB" => {
+            wrap_sym!(REAL_BUFFER_SUB_DATA, hook_gl_buffer_sub_data, real_addr)
+        }
+        "glBufferStorage" | "glBufferStorageARB" => {
+            wrap_sym!(REAL_BUFFER_STORAGE, hook_gl_buffer_storage, real_addr)
+        }
+        "glMapBuffer" | "glMapBufferARB" => {
+            wrap_sym!(REAL_MAP_BUFFER, hook_gl_map_buffer, real_addr)
+        }
         "glMapBufferRange" => wrap_sym!(REAL_MAP_BUFFER_RANGE, hook_gl_map_buffer_range, real_addr),
-        "glUnmapBuffer" | "glUnmapBufferARB" => wrap_sym!(REAL_UNMAP_BUFFER, hook_gl_unmap_buffer, real_addr),
-        "glNamedBufferData" => wrap_sym!(REAL_NAMED_BUFFER_DATA, hook_gl_named_buffer_data, real_addr),
-        "glNamedBufferSubData" => wrap_sym!(REAL_NAMED_BUFFER_SUB_DATA, hook_gl_named_buffer_sub_data, real_addr),
-        "glNamedBufferStorage" => wrap_sym!(REAL_NAMED_BUFFER_STORAGE, hook_gl_named_buffer_storage, real_addr),
-        "glGenVertexArrays" => wrap_sym!(REAL_GEN_VERTEX_ARRAYS, hook_gl_gen_vertex_arrays, real_addr),
-        "glDeleteVertexArrays" => wrap_sym!(REAL_DELETE_VERTEX_ARRAYS, hook_gl_delete_vertex_arrays, real_addr),
-        "glBindVertexArray" => wrap_sym!(REAL_BIND_VERTEX_ARRAY, hook_gl_bind_vertex_array, real_addr),
+        "glUnmapBuffer" | "glUnmapBufferARB" => {
+            wrap_sym!(REAL_UNMAP_BUFFER, hook_gl_unmap_buffer, real_addr)
+        }
+        "glNamedBufferData" => {
+            wrap_sym!(REAL_NAMED_BUFFER_DATA, hook_gl_named_buffer_data, real_addr)
+        }
+        "glNamedBufferSubData" => wrap_sym!(
+            REAL_NAMED_BUFFER_SUB_DATA,
+            hook_gl_named_buffer_sub_data,
+            real_addr
+        ),
+        "glNamedBufferStorage" => wrap_sym!(
+            REAL_NAMED_BUFFER_STORAGE,
+            hook_gl_named_buffer_storage,
+            real_addr
+        ),
+        "glGenVertexArrays" => {
+            wrap_sym!(REAL_GEN_VERTEX_ARRAYS, hook_gl_gen_vertex_arrays, real_addr)
+        }
+        "glDeleteVertexArrays" => wrap_sym!(
+            REAL_DELETE_VERTEX_ARRAYS,
+            hook_gl_delete_vertex_arrays,
+            real_addr
+        ),
+        "glBindVertexArray" => {
+            wrap_sym!(REAL_BIND_VERTEX_ARRAY, hook_gl_bind_vertex_array, real_addr)
+        }
         // Framebuffers
-        "glGenFramebuffers" | "glGenFramebuffersEXT" => wrap_sym!(REAL_GEN_FRAMEBUFFERS, hook_gl_gen_framebuffers, real_addr),
-        "glDeleteFramebuffers" | "glDeleteFramebuffersEXT" => wrap_sym!(REAL_DELETE_FRAMEBUFFERS, hook_gl_delete_framebuffers, real_addr),
-        "glBindFramebuffer" | "glBindFramebufferEXT" => wrap_sym!(REAL_BIND_FRAMEBUFFER, hook_gl_bind_framebuffer, real_addr),
-        "glFramebufferTexture2D" | "glFramebufferTexture2DEXT" => wrap_sym!(REAL_FRAMEBUFFER_TEXTURE_2D, hook_gl_framebuffer_texture_2d, real_addr),
-        "glBlitFramebuffer" | "glBlitFramebufferEXT" => wrap_sym!(REAL_BLIT_FRAMEBUFFER, hook_gl_blit_framebuffer, real_addr),
+        "glGenFramebuffers" | "glGenFramebuffersEXT" => {
+            wrap_sym!(REAL_GEN_FRAMEBUFFERS, hook_gl_gen_framebuffers, real_addr)
+        }
+        "glDeleteFramebuffers" | "glDeleteFramebuffersEXT" => wrap_sym!(
+            REAL_DELETE_FRAMEBUFFERS,
+            hook_gl_delete_framebuffers,
+            real_addr
+        ),
+        "glBindFramebuffer" | "glBindFramebufferEXT" => {
+            wrap_sym!(REAL_BIND_FRAMEBUFFER, hook_gl_bind_framebuffer, real_addr)
+        }
+        "glFramebufferTexture2D" | "glFramebufferTexture2DEXT" => wrap_sym!(
+            REAL_FRAMEBUFFER_TEXTURE_2D,
+            hook_gl_framebuffer_texture_2d,
+            real_addr
+        ),
+        "glBlitFramebuffer" | "glBlitFramebufferEXT" => {
+            wrap_sym!(REAL_BLIT_FRAMEBUFFER, hook_gl_blit_framebuffer, real_addr)
+        }
         // Render State
         "glEnable" => wrap_sym!(REAL_ENABLE, hook_gl_enable, real_addr),
         "glDisable" => wrap_sym!(REAL_DISABLE, hook_gl_disable, real_addr),
         "glBlendFunc" => wrap_sym!(REAL_BLEND_FUNC, hook_gl_blend_func, real_addr),
-        "glBlendFuncSeparate" => wrap_sym!(REAL_BLEND_FUNC_SEPARATE, hook_gl_blend_func_separate, real_addr),
+        "glBlendFuncSeparate" => wrap_sym!(
+            REAL_BLEND_FUNC_SEPARATE,
+            hook_gl_blend_func_separate,
+            real_addr
+        ),
         "glDepthFunc" => wrap_sym!(REAL_DEPTH_FUNC, hook_gl_depth_func, real_addr),
         "glDepthMask" => wrap_sym!(REAL_DEPTH_MASK, hook_gl_depth_mask, real_addr),
         "glColorMask" => wrap_sym!(REAL_COLOR_MASK, hook_gl_color_mask, real_addr),
@@ -1328,15 +1605,51 @@ pub fn wrap_proc_address(name: &str, real_addr: usize) -> usize {
         // Draw Calls
         "glDrawArrays" => wrap_sym!(REAL_DRAW_ARRAYS, hook_gl_draw_arrays, real_addr),
         "glDrawElements" => wrap_sym!(REAL_DRAW_ELEMENTS, hook_gl_draw_elements, real_addr),
-        "glDrawElementsBaseVertex" => wrap_sym!(REAL_DRAW_ELEMENTS_BASE_VERTEX, hook_gl_draw_elements_base_vertex, real_addr),
-        "glDrawArraysInstanced" | "glDrawArraysInstancedARB" => wrap_sym!(REAL_DRAW_ARRAYS_INSTANCED, hook_gl_draw_arrays_instanced, real_addr),
-        "glDrawElementsInstanced" | "glDrawElementsInstancedARB" => wrap_sym!(REAL_DRAW_ELEMENTS_INSTANCED, hook_gl_draw_elements_instanced, real_addr),
-        "glDrawElementsInstancedBaseVertex" => wrap_sym!(REAL_DRAW_ELEMENTS_INSTANCED_BASE_VERTEX, hook_gl_draw_elements_instanced_base_vertex, real_addr),
-        "glDrawElementsInstancedBaseVertexBaseInstance" => wrap_sym!(REAL_DRAW_ELEMENTS_INSTANCED_BASE_VERTEX_BASE_INSTANCE, hook_gl_draw_elements_instanced_base_vertex_base_instance, real_addr),
-        "glDrawElementsIndirect" => wrap_sym!(REAL_DRAW_ELEMENTS_INDIRECT, hook_gl_draw_elements_indirect, real_addr),
-        "glMultiDrawElementsIndirect" | "glMultiDrawElementsIndirectARB" => wrap_sym!(REAL_MULTI_DRAW_ELEMENTS_INDIRECT, hook_gl_multi_draw_elements_indirect, real_addr),
-        "glMultiDrawArraysIndirect" | "glMultiDrawArraysIndirectARB" => wrap_sym!(REAL_MULTI_DRAW_ARRAYS_INDIRECT, hook_gl_multi_draw_arrays_indirect, real_addr),
-        "glMultiDrawElementsIndirectCount" | "glMultiDrawElementsIndirectCountARB" => wrap_sym!(REAL_MULTI_DRAW_ELEMENTS_INDIRECT_COUNT, hook_gl_multi_draw_elements_indirect_count, real_addr),
+        "glDrawElementsBaseVertex" => wrap_sym!(
+            REAL_DRAW_ELEMENTS_BASE_VERTEX,
+            hook_gl_draw_elements_base_vertex,
+            real_addr
+        ),
+        "glDrawArraysInstanced" | "glDrawArraysInstancedARB" => wrap_sym!(
+            REAL_DRAW_ARRAYS_INSTANCED,
+            hook_gl_draw_arrays_instanced,
+            real_addr
+        ),
+        "glDrawElementsInstanced" | "glDrawElementsInstancedARB" => wrap_sym!(
+            REAL_DRAW_ELEMENTS_INSTANCED,
+            hook_gl_draw_elements_instanced,
+            real_addr
+        ),
+        "glDrawElementsInstancedBaseVertex" => wrap_sym!(
+            REAL_DRAW_ELEMENTS_INSTANCED_BASE_VERTEX,
+            hook_gl_draw_elements_instanced_base_vertex,
+            real_addr
+        ),
+        "glDrawElementsInstancedBaseVertexBaseInstance" => wrap_sym!(
+            REAL_DRAW_ELEMENTS_INSTANCED_BASE_VERTEX_BASE_INSTANCE,
+            hook_gl_draw_elements_instanced_base_vertex_base_instance,
+            real_addr
+        ),
+        "glDrawElementsIndirect" => wrap_sym!(
+            REAL_DRAW_ELEMENTS_INDIRECT,
+            hook_gl_draw_elements_indirect,
+            real_addr
+        ),
+        "glMultiDrawElementsIndirect" | "glMultiDrawElementsIndirectARB" => wrap_sym!(
+            REAL_MULTI_DRAW_ELEMENTS_INDIRECT,
+            hook_gl_multi_draw_elements_indirect,
+            real_addr
+        ),
+        "glMultiDrawArraysIndirect" | "glMultiDrawArraysIndirectARB" => wrap_sym!(
+            REAL_MULTI_DRAW_ARRAYS_INDIRECT,
+            hook_gl_multi_draw_arrays_indirect,
+            real_addr
+        ),
+        "glMultiDrawElementsIndirectCount" | "glMultiDrawElementsIndirectCountARB" => wrap_sym!(
+            REAL_MULTI_DRAW_ELEMENTS_INDIRECT_COUNT,
+            hook_gl_multi_draw_elements_indirect_count,
+            real_addr
+        ),
         // Synchronization
         "glFenceSync" => wrap_sym!(REAL_FENCE_SYNC, hook_gl_fence_sync, real_addr),
         "glClientWaitSync" => wrap_sym!(REAL_CLIENT_WAIT_SYNC, hook_gl_client_wait_sync, real_addr),
@@ -1355,8 +1668,16 @@ pub fn wrap_proc_address(name: &str, real_addr: usize) -> usize {
         "glCallList" => wrap_sym!(REAL_CALL_LIST, hook_unsupported_gl_call_list, real_addr),
         "glPushAttrib" => wrap_sym!(REAL_PUSH_ATTRIB, hook_unsupported_gl_push_attrib, real_addr),
         "glPopAttrib" => wrap_sym!(REAL_POP_ATTRIB, hook_unsupported_gl_pop_attrib, real_addr),
-        "glPushClientAttrib" => wrap_sym!(REAL_PUSH_CLIENT_ATTRIB, hook_unsupported_gl_push_client_attrib, real_addr),
-        "glPopClientAttrib" => wrap_sym!(REAL_POP_CLIENT_ATTRIB, hook_unsupported_gl_pop_client_attrib, real_addr),
+        "glPushClientAttrib" => wrap_sym!(
+            REAL_PUSH_CLIENT_ATTRIB,
+            hook_unsupported_gl_push_client_attrib,
+            real_addr
+        ),
+        "glPopClientAttrib" => wrap_sym!(
+            REAL_POP_CLIENT_ATTRIB,
+            hook_unsupported_gl_pop_client_attrib,
+            real_addr
+        ),
         "glDrawPixels" => wrap_sym!(REAL_DRAW_PIXELS, hook_unsupported_gl_draw_pixels, real_addr),
         "glBitmap" => wrap_sym!(REAL_BITMAP, hook_unsupported_gl_bitmap, real_addr),
         "glAccum" => wrap_sym!(REAL_ACCUM, hook_unsupported_gl_accum, real_addr),

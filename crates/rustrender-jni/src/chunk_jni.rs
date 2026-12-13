@@ -59,8 +59,9 @@ pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeMes
         return 0;
     }
     // Zero-copy borrow straight from DirectByteBuffer!
-    let cells =
-        unsafe { std::slice::from_raw_parts(voxel_cells_ptr as *const VoxelCell, PaddedChunkSection::LEN) };
+    let cells = unsafe {
+        std::slice::from_raw_parts(voxel_cells_ptr as *const VoxelCell, PaddedChunkSection::LEN)
+    };
 
     with_renderer(handle, |r| {
         let (raw, merged) = r.mesh_and_upload_slice(ChunkSectionPos::new(sx, sy, sz), cells);

@@ -42,8 +42,14 @@ pub struct RenderPipelines {
     pub gui_pipeline: vk::Pipeline,
 }
 
-fn create_shader_module(device: &ash::Device, bytes: &[u8]) -> Result<vk::ShaderModule, RenderError> {
-    assert!(bytes.len() % 4 == 0, "SPIR-V byte slice must be 4-byte aligned");
+fn create_shader_module(
+    device: &ash::Device,
+    bytes: &[u8],
+) -> Result<vk::ShaderModule, RenderError> {
+    assert!(
+        bytes.len() % 4 == 0,
+        "SPIR-V byte slice must be 4-byte aligned"
+    );
     let mut words = Vec::with_capacity(bytes.len() / 4);
     for chunk in bytes.chunks_exact(4) {
         words.push(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));

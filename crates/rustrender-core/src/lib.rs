@@ -118,10 +118,14 @@ impl RustRenderer {
         let default_shadow_res = if dev.profile.is_tbdr { 512 } else { 1024 };
         let shadow_target = ShadowMapTarget::new(&dev, default_shadow_res)?;
         let descriptors = DescriptorSystem::new(&dev, frames_in_flight)?;
-        let pipelines = RenderPipelines::new(&dev, &descriptors, render_pass, shadow_target.render_pass)?;
+        let pipelines =
+            RenderPipelines::new(&dev, &descriptors, render_pass, shadow_target.render_pass)?;
         let per_frame = PerFrameGpuArena::new(&dev, frames_in_flight)?;
-        let staging =
-            StagingRingBuffer::new(&dev, dev.profile.staging_ring_bytes as u64, frames_in_flight)?;
+        let staging = StagingRingBuffer::new(
+            &dev,
+            dev.profile.staging_ring_bytes as u64,
+            frames_in_flight,
+        )?;
         let sync = FrameSyncManager::new(&dev, frames_in_flight)?;
         let textures = TextureRegistry::new();
         let chunks = ChunkManager::new(&dev, dev.profile.chunk_arena_slab_bytes)?;
@@ -221,7 +225,8 @@ impl RustRenderer {
         layer: ChunkRenderLayer,
         vertices: Vec<ChunkVertex>,
     ) {
-        self.chunks.queue_section_upload(pos, layer, vertices, [0; 6]);
+        self.chunks
+            .queue_section_upload(pos, layer, vertices, [0; 6]);
     }
 
     pub fn upload_chunk_section_directional(
@@ -327,8 +332,14 @@ impl RustRenderer {
         verts: &[EntityVertex],
         inds: &[u32],
     ) {
-        self.entities
-            .submit_batch(texture_id, offset_xyz, alpha_cutoff, overlay_rgba, verts, inds);
+        self.entities.submit_batch(
+            texture_id,
+            offset_xyz,
+            alpha_cutoff,
+            overlay_rgba,
+            verts,
+            inds,
+        );
     }
 
     pub fn submit_particles(&mut self, verts: &[ParticleVertex], inds: &[u32]) {
@@ -401,8 +412,7 @@ impl RustRenderer {
                     idx
                 }
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                    self.needs_resize =
-                        Some((self.target.extent.width, self.target.extent.height));
+                    self.needs_resize = Some((self.target.extent.width, self.target.extent.height));
                     self.apply_resize_if_needed()?;
                     return Ok(self.telemetry.snapshot());
                 }
@@ -449,7 +459,9 @@ impl RustRenderer {
         let ubo_size = std::mem::size_of::<FrameUniforms>() as u64;
 
         // Cached persistent descriptor sets (ZERO vkUpdateDescriptorSets on steady-state frames!)
-        let block_atlas_view = self.textures.view_or_default(self.textures.active_block_atlas);
+        let block_atlas_view = self
+            .textures
+            .view_or_default(self.textures.active_block_atlas);
         let lightmap_view = self.textures.view_or_default(self.textures.active_lightmap);
         let particle_atlas_view = self
             .textures
@@ -714,12 +726,10 @@ impl RustRenderer {
             let loader = self.target.swapchain_loader.as_ref().unwrap();
             match unsafe { loader.queue_present(self.dev.present_queue, &present_info) } {
                 Ok(suboptimal) if suboptimal => {
-                    self.needs_resize =
-                        Some((self.target.extent.width, self.target.extent.height));
+                    self.needs_resize = Some((self.target.extent.width, self.target.extent.height));
                 }
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                    self.needs_resize =
-                        Some((self.target.extent.width, self.target.extent.height));
+                    self.needs_resize = Some((self.target.extent.width, self.target.extent.height));
                 }
                 Ok(_) => {}
                 Err(e) => return Err(RenderError::Vulkan("vkQueuePresentKHR", e)),
@@ -848,7 +858,11 @@ impl RustRenderer {
                 .map_memory(mem, 0, byte_size, vk::MemoryMapFlags::empty())
                 .map_err(|e| RenderError::Vulkan("vkMapMemory(readback)", e))?;
             let mut pixels = vec![0u8; byte_size as usize];
-            std::ptr::copy_nonoverlapping(ptr as *const u8, pixels.as_mut_ptr(), byte_size as usize);
+            std::ptr::copy_nonoverlapping(
+                ptr as *const u8,
+                pixels.as_mut_ptr(),
+                byte_size as usize,
+            );
             self.dev.device.unmap_memory(mem);
             self.dev.device.destroy_buffer(readback_buf, None);
             self.dev.device.free_memory(mem, None);

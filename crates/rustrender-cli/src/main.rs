@@ -71,15 +71,63 @@ fn build_demo_entity_cube(center: [f32; 3], half: f32) -> (Vec<EntityVertex>, Ve
 
     let verts = vec![
         // Front face
-        EntityVertex { position: [cx - h, cy - h, cz + h], uv: [0.0, 1.0], color_rgba: col, normal_packed: n_front, light_packed: light },
-        EntityVertex { position: [cx + h, cy - h, cz + h], uv: [1.0, 1.0], color_rgba: col, normal_packed: n_front, light_packed: light },
-        EntityVertex { position: [cx + h, cy + h, cz + h], uv: [1.0, 0.0], color_rgba: col, normal_packed: n_front, light_packed: light },
-        EntityVertex { position: [cx - h, cy + h, cz + h], uv: [0.0, 0.0], color_rgba: col, normal_packed: n_front, light_packed: light },
+        EntityVertex {
+            position: [cx - h, cy - h, cz + h],
+            uv: [0.0, 1.0],
+            color_rgba: col,
+            normal_packed: n_front,
+            light_packed: light,
+        },
+        EntityVertex {
+            position: [cx + h, cy - h, cz + h],
+            uv: [1.0, 1.0],
+            color_rgba: col,
+            normal_packed: n_front,
+            light_packed: light,
+        },
+        EntityVertex {
+            position: [cx + h, cy + h, cz + h],
+            uv: [1.0, 0.0],
+            color_rgba: col,
+            normal_packed: n_front,
+            light_packed: light,
+        },
+        EntityVertex {
+            position: [cx - h, cy + h, cz + h],
+            uv: [0.0, 0.0],
+            color_rgba: col,
+            normal_packed: n_front,
+            light_packed: light,
+        },
         // Top face
-        EntityVertex { position: [cx - h, cy + h, cz + h], uv: [0.0, 1.0], color_rgba: col, normal_packed: n_up, light_packed: light },
-        EntityVertex { position: [cx + h, cy + h, cz + h], uv: [1.0, 1.0], color_rgba: col, normal_packed: n_up, light_packed: light },
-        EntityVertex { position: [cx + h, cy + h, cz - h], uv: [1.0, 0.0], color_rgba: col, normal_packed: n_up, light_packed: light },
-        EntityVertex { position: [cx - h, cy + h, cz - h], uv: [0.0, 0.0], color_rgba: col, normal_packed: n_up, light_packed: light },
+        EntityVertex {
+            position: [cx - h, cy + h, cz + h],
+            uv: [0.0, 1.0],
+            color_rgba: col,
+            normal_packed: n_up,
+            light_packed: light,
+        },
+        EntityVertex {
+            position: [cx + h, cy + h, cz + h],
+            uv: [1.0, 1.0],
+            color_rgba: col,
+            normal_packed: n_up,
+            light_packed: light,
+        },
+        EntityVertex {
+            position: [cx + h, cy + h, cz - h],
+            uv: [1.0, 0.0],
+            color_rgba: col,
+            normal_packed: n_up,
+            light_packed: light,
+        },
+        EntityVertex {
+            position: [cx - h, cy + h, cz - h],
+            uv: [0.0, 0.0],
+            color_rgba: col,
+            normal_packed: n_up,
+            light_packed: light,
+        },
     ];
     let inds = vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
     (verts, inds)
@@ -181,28 +229,62 @@ fn main() {
     let greedy_quads: u64 = greedy_meshes.iter().map(|m| m.merged_quads as u64).sum();
     let naive_verts: u64 = naive_meshes
         .iter()
-        .map(|m| (m.solid.vertices.len() + m.cutout.vertices.len() + m.translucent.vertices.len()) as u64)
+        .map(|m| {
+            (m.solid.vertices.len() + m.cutout.vertices.len() + m.translucent.vertices.len()) as u64
+        })
         .sum();
     let greedy_verts: u64 = greedy_meshes
         .iter()
-        .map(|m| (m.solid.vertices.len() + m.cutout.vertices.len() + m.translucent.vertices.len()) as u64)
+        .map(|m| {
+            (m.solid.vertices.len() + m.cutout.vertices.len() + m.translucent.vertices.len()) as u64
+        })
         .sum();
 
     let vanilla_vb_mb = (naive_verts * 32) as f64 / (1024.0 * 1024.0);
-    let rustrender_vb_mb = (greedy_verts * std::mem::size_of::<ChunkVertex>() as u64) as f64 / (1024.0 * 1024.0);
+    let rustrender_vb_mb =
+        (greedy_verts * std::mem::size_of::<ChunkVertex>() as u64) as f64 / (1024.0 * 1024.0);
     let quad_reduction = (1.0 - greedy_quads as f64 / naive_quads.max(1) as f64) * 100.0;
     let vram_reduction = (1.0 - rustrender_vb_mb / vanilla_vb_mb.max(0.0001)) * 100.0;
 
-    println!("\n[BENCH 1] Rust Parallel Chunk Meshing ({} sections, 4 threads cap)", sections.len());
-    println!("  Naive culled meshing : {:7.2} ms ({:.0} sec/s) | {} quads", naive_ms, sections.len() as f64 / (naive_ms / 1000.0), naive_quads);
-    println!("  Greedy + AO meshing  : {:7.2} ms ({:.0} sec/s) | {} quads ({:.1}% quad reduction)", greedy_ms, sections.len() as f64 / (greedy_ms / 1000.0), greedy_quads, quad_reduction);
+    println!(
+        "\n[BENCH 1] Rust Parallel Chunk Meshing ({} sections, 4 threads cap)",
+        sections.len()
+    );
+    println!(
+        "  Naive culled meshing : {:7.2} ms ({:.0} sec/s) | {} quads",
+        naive_ms,
+        sections.len() as f64 / (naive_ms / 1000.0),
+        naive_quads
+    );
+    println!(
+        "  Greedy + AO meshing  : {:7.2} ms ({:.0} sec/s) | {} quads ({:.1}% quad reduction)",
+        greedy_ms,
+        sections.len() as f64 / (greedy_ms / 1000.0),
+        greedy_quads,
+        quad_reduction
+    );
     println!("  Vertex buffer memory : {:.2} MiB (Vanilla 32B naive) -> {:.2} MiB (RustRender 12B greedy + 0B per-chunk IBO) = {:.1}% bandwidth/VRAM saved!", vanilla_vb_mb, rustrender_vb_mb, vram_reduction);
 
     // Upload all meshed sections with Sodium 6-face directional buckets (zero per-chunk index buffers!)
     for (pos, m) in coords.iter().zip(greedy_meshes.into_iter()) {
-        renderer.upload_chunk_section_directional(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Solid, m.solid.vertices, m.solid.face_quad_counts);
-        renderer.upload_chunk_section_directional(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Cutout, m.cutout.vertices, m.cutout.face_quad_counts);
-        renderer.upload_chunk_section_directional(*pos, rustrender_core::scene::chunk::ChunkRenderLayer::Translucent, m.translucent.vertices, m.translucent.face_quad_counts);
+        renderer.upload_chunk_section_directional(
+            *pos,
+            rustrender_core::scene::chunk::ChunkRenderLayer::Solid,
+            m.solid.vertices,
+            m.solid.face_quad_counts,
+        );
+        renderer.upload_chunk_section_directional(
+            *pos,
+            rustrender_core::scene::chunk::ChunkRenderLayer::Cutout,
+            m.cutout.vertices,
+            m.cutout.face_quad_counts,
+        );
+        renderer.upload_chunk_section_directional(
+            *pos,
+            rustrender_core::scene::chunk::ChunkRenderLayer::Translucent,
+            m.translucent.vertices,
+            m.translucent.face_quad_counts,
+        );
     }
 
     // -------------------------------------------------------------------------
@@ -219,10 +301,30 @@ fn main() {
         let pz = angle.sin() * radius - 14.0;
         let s = 0.14;
         let base = particle_verts.len() as u32;
-        particle_verts.push(ParticleVertex { position: [px - s, py - s, pz], uv: [0.0, 1.0], color_rgba: 0xCCE8_F4FF, light_packed: 0x0000_FFFF });
-        particle_verts.push(ParticleVertex { position: [px + s, py - s, pz], uv: [1.0, 1.0], color_rgba: 0xCCE8_F4FF, light_packed: 0x0000_FFFF });
-        particle_verts.push(ParticleVertex { position: [px + s, py + s, pz], uv: [1.0, 0.0], color_rgba: 0xCCE8_F4FF, light_packed: 0x0000_FFFF });
-        particle_verts.push(ParticleVertex { position: [px - s, py + s, pz], uv: [0.0, 0.0], color_rgba: 0xCCE8_F4FF, light_packed: 0x0000_FFFF });
+        particle_verts.push(ParticleVertex {
+            position: [px - s, py - s, pz],
+            uv: [0.0, 1.0],
+            color_rgba: 0xCCE8_F4FF,
+            light_packed: 0x0000_FFFF,
+        });
+        particle_verts.push(ParticleVertex {
+            position: [px + s, py - s, pz],
+            uv: [1.0, 1.0],
+            color_rgba: 0xCCE8_F4FF,
+            light_packed: 0x0000_FFFF,
+        });
+        particle_verts.push(ParticleVertex {
+            position: [px + s, py + s, pz],
+            uv: [1.0, 0.0],
+            color_rgba: 0xCCE8_F4FF,
+            light_packed: 0x0000_FFFF,
+        });
+        particle_verts.push(ParticleVertex {
+            position: [px - s, py + s, pz],
+            uv: [0.0, 0.0],
+            color_rgba: 0xCCE8_F4FF,
+            light_packed: 0x0000_FFFF,
+        });
         particle_inds.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
 
@@ -236,8 +338,12 @@ fn main() {
         let look_dir = Vec3::new(yaw.sin(), -0.28, -yaw.cos()).normalize();
         renderer.camera.world_pos = DVec3::new(0.0, 42.0, 0.0);
         renderer.camera.view_rotation = Mat4::look_to_rh(Vec3::ZERO, look_dir, Vec3::Y);
-        renderer.camera.projection =
-            Mat4::perspective_rh(70.0f32.to_radians(), width as f32 / height as f32, 0.1, 320.0);
+        renderer.camera.projection = Mat4::perspective_rh(
+            70.0f32.to_radians(),
+            width as f32 / height as f32,
+            0.1,
+            320.0,
+        );
         renderer.camera.time_seconds = t;
 
         renderer.begin_frame();
@@ -262,8 +368,15 @@ fn main() {
         renderer.submit_particles(&particle_verts, &particle_inds);
 
         // Submit 2D HUD / Hotbar + Scissor test
-        renderer.gui.push_solid_rect(360.0, 652.0, 560.0, 52.0, 0xB018_1818);
-        renderer.push_gui_scissor(GuiScissor { x: 364, y: 656, width: 552, height: 44 });
+        renderer
+            .gui
+            .push_solid_rect(360.0, 652.0, 560.0, 52.0, 0xB018_1818);
+        renderer.push_gui_scissor(GuiScissor {
+            x: 364,
+            y: 656,
+            width: 552,
+            height: 44,
+        });
         for slot in 0..9 {
             let sx = 370.0 + slot as f32 * 60.0;
             let col = if slot == 0 { 0xE0FF_D040 } else { 0xC060_6060 };
@@ -271,8 +384,12 @@ fn main() {
         }
         renderer.pop_gui_scissor();
         // Crosshair
-        renderer.gui.push_solid_rect(639.0, 350.0, 2.0, 20.0, 0xE0FF_FFFF);
-        renderer.gui.push_solid_rect(630.0, 359.0, 20.0, 2.0, 0xE0FF_FFFF);
+        renderer
+            .gui
+            .push_solid_rect(639.0, 350.0, 2.0, 20.0, 0xE0FF_FFFF);
+        renderer
+            .gui
+            .push_solid_rect(630.0, 359.0, 20.0, 2.0, 0xE0FF_FFFF);
 
         last_snap = renderer
             .end_frame_and_present()
@@ -281,16 +398,30 @@ fn main() {
 
     renderer.wait_idle();
 
-    println!("\n[BENCH 2] Real Vulkan Multi-Pass GPU Loop ({} frames @ {}x{})", bench_frames, width, height);
-    println!("  Avg FPS       : {:8.1} FPS ({:.3} ms avg)", last_snap.fps, last_snap.avg_frame_ms);
-    println!("  Frame Percent : P50={:.3} ms | P95={:.3} ms | P99={:.3} ms | 1% Low={:.1} FPS", last_snap.p50_frame_ms, last_snap.p95_frame_ms, last_snap.p99_frame_ms, last_snap.one_percent_low_fps);
+    println!(
+        "\n[BENCH 2] Real Vulkan Multi-Pass GPU Loop ({} frames @ {}x{})",
+        bench_frames, width, height
+    );
+    println!(
+        "  Avg FPS       : {:8.1} FPS ({:.3} ms avg)",
+        last_snap.fps, last_snap.avg_frame_ms
+    );
+    println!(
+        "  Frame Percent : P50={:.3} ms | P95={:.3} ms | P99={:.3} ms | 1% Low={:.1} FPS",
+        last_snap.p50_frame_ms,
+        last_snap.p95_frame_ms,
+        last_snap.p99_frame_ms,
+        last_snap.one_percent_low_fps
+    );
     println!("  Jitter (std)  : {:.3} ms", last_snap.frame_jitter_ms);
     println!(
         "  Chunks        : {} total | {} drawn | {} frustum-culled ({:.1}% culled)",
         last_snap.counters.chunk_sections_total,
         last_snap.counters.chunk_sections_drawn,
         last_snap.counters.chunk_sections_culled,
-        last_snap.counters.chunk_sections_culled as f64 / last_snap.counters.chunk_sections_total.max(1) as f64 * 100.0
+        last_snap.counters.chunk_sections_culled as f64
+            / last_snap.counters.chunk_sections_total.max(1) as f64
+            * 100.0
     );
     println!(
         "  Draw Calls    : {} chunk + {} entity + 1 sky + 1 particle + {} GUI | {} chunk tris",
@@ -328,8 +459,14 @@ fn main() {
         (width * height) as usize,
         unique_hashes.len()
     );
-    assert!(non_black > (width * height) as usize / 2, "Framebuffer appears mostly blank!");
-    assert!(unique_hashes.len() > 64, "Framebuffer lacks shading/color diversity!");
+    assert!(
+        non_black > (width * height) as usize / 2,
+        "Framebuffer appears mostly blank!"
+    );
+    assert!(
+        unique_hashes.len() > 64,
+        "Framebuffer lacks shading/color diversity!"
+    );
 
     let ppm_path = "target/rustrender_verify.ppm";
     write_ppm(ppm_path, width, height, &pixels).expect("Failed to write verification PPM");

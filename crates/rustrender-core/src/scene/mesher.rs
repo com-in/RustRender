@@ -206,7 +206,8 @@ impl ChunkMesher {
                         nm |= bit;
                         if c.flags == 0 {
                             om |= bit;
-                        } else if py >= 1 && py <= 16 && pz >= 1 && pz <= 16 && px >= 1 && px <= 16 {
+                        } else if py >= 1 && py <= 16 && pz >= 1 && pz <= 16 && px >= 1 && px <= 16
+                        {
                             interior_non_opaque_any = true;
                         }
                     }
@@ -299,12 +300,48 @@ impl ChunkMesher {
         // Compute neighbor plane center (bx, by, bz) in padded 0..17 coords
         let (bx, by, bz, u_axis, v_axis): (isize, isize, isize, [isize; 3], [isize; 3]) =
             match face_dir {
-                0 => (px as isize, py as isize + 1, pz as isize, [1, 0, 0], [0, 0, 1]),
-                1 => (px as isize, py as isize - 1, pz as isize, [1, 0, 0], [0, 0, -1]),
-                2 => (px as isize, py as isize, pz as isize + 1, [1, 0, 0], [0, 1, 0]),
-                3 => (px as isize, py as isize, pz as isize - 1, [-1, 0, 0], [0, 1, 0]),
-                4 => (px as isize + 1, py as isize, pz as isize, [0, 0, -1], [0, 1, 0]),
-                _ => (px as isize - 1, py as isize, pz as isize, [0, 0, 1], [0, 1, 0]),
+                0 => (
+                    px as isize,
+                    py as isize + 1,
+                    pz as isize,
+                    [1, 0, 0],
+                    [0, 0, 1],
+                ),
+                1 => (
+                    px as isize,
+                    py as isize - 1,
+                    pz as isize,
+                    [1, 0, 0],
+                    [0, 0, -1],
+                ),
+                2 => (
+                    px as isize,
+                    py as isize,
+                    pz as isize + 1,
+                    [1, 0, 0],
+                    [0, 1, 0],
+                ),
+                3 => (
+                    px as isize,
+                    py as isize,
+                    pz as isize - 1,
+                    [-1, 0, 0],
+                    [0, 1, 0],
+                ),
+                4 => (
+                    px as isize + 1,
+                    py as isize,
+                    pz as isize,
+                    [0, 0, -1],
+                    [0, 1, 0],
+                ),
+                _ => (
+                    px as isize - 1,
+                    py as isize,
+                    pz as isize,
+                    [0, 0, 1],
+                    [0, 1, 0],
+                ),
             };
 
         // Fast-path: for +Y/-Y faces, check 3-bit X window across (bz-1..=bz+1) in 3 ops!
@@ -399,8 +436,12 @@ impl ChunkMesher {
                             }
                             let u = px - 1;
                             let ao = Self::face_ao_fast(opaque_rows, px, py, pz, face_dir);
-                            mask[v * 16 + u] =
-                                PackedFaceKey::new(cell.block_id, cell.flags & 0x3, neigh.light, ao);
+                            mask[v * 16 + u] = PackedFaceKey::new(
+                                cell.block_id,
+                                cell.flags & 0x3,
+                                neigh.light,
+                                ao,
+                            );
                             out.raw_visible_faces += 1;
                             any_in_slice = true;
                         }
@@ -435,8 +476,12 @@ impl ChunkMesher {
                             }
                             let u = px - 1;
                             let ao = Self::face_ao_fast(opaque_rows, px, py, pz, face_dir);
-                            mask[v * 16 + u] =
-                                PackedFaceKey::new(cell.block_id, cell.flags & 0x3, neigh.light, ao);
+                            mask[v * 16 + u] = PackedFaceKey::new(
+                                cell.block_id,
+                                cell.flags & 0x3,
+                                neigh.light,
+                                ao,
+                            );
                             out.raw_visible_faces += 1;
                             any_in_slice = true;
                         }
@@ -464,8 +509,12 @@ impl ChunkMesher {
                                 continue;
                             }
                             let ao = Self::face_ao_fast(opaque_rows, px, py, pz, face_dir);
-                            mask[v * 16 + u] =
-                                PackedFaceKey::new(cell.block_id, cell.flags & 0x3, neigh.light, ao);
+                            mask[v * 16 + u] = PackedFaceKey::new(
+                                cell.block_id,
+                                cell.flags & 0x3,
+                                neigh.light,
+                                ao,
+                            );
                             out.raw_visible_faces += 1;
                             any_in_slice = true;
                         }
@@ -512,7 +561,9 @@ impl ChunkMesher {
                         }
                     }
 
-                    Self::emit_quad(out, face_dir, d as f32, u as f32, v as f32, w as f32, h as f32, key);
+                    Self::emit_quad(
+                        out, face_dir, d as f32, u as f32, v as f32, w as f32, h as f32, key,
+                    );
                     out.merged_quads += 1;
                     u += w;
                 }

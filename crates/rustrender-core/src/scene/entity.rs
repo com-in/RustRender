@@ -180,7 +180,12 @@ impl EntityRenderer {
                 pipelines.entity_pipeline,
             );
             device.cmd_bind_vertex_buffers(cmd, 0, &[vb_slice.buffer], &[vb_slice.offset]);
-            device.cmd_bind_index_buffer(cmd, ib_slice.buffer, ib_slice.offset, vk::IndexType::UINT32);
+            device.cmd_bind_index_buffer(
+                cmd,
+                ib_slice.buffer,
+                ib_slice.offset,
+                vk::IndexType::UINT32,
+            );
         }
 
         let mut last_tex = u32::MAX;

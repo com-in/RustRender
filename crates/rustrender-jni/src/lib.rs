@@ -37,10 +37,9 @@ fn init_logging() {
         }
         #[cfg(not(target_os = "android"))]
         {
-            let _ = env_logger::Builder::from_env(
-                env_logger::Env::default().default_filter_or("info"),
-            )
-            .try_init();
+            let _ =
+                env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
+                    .try_init();
         }
     });
 }
@@ -53,7 +52,10 @@ pub struct JniRendererHolder {
 unsafe impl Send for JniRendererHolder {}
 unsafe impl Sync for JniRendererHolder {}
 
-pub(crate) fn with_renderer<R, F: FnOnce(&mut RustRenderer) -> R>(handle: jlong, f: F) -> Option<R> {
+pub(crate) fn with_renderer<R, F: FnOnce(&mut RustRenderer) -> R>(
+    handle: jlong,
+    f: F,
+) -> Option<R> {
     if handle == 0 {
         return None;
     }
@@ -266,7 +268,8 @@ pub extern "system" fn Java_com_rustrender_nativebridge_NativeRenderer_nativeEnd
     match res {
         Some(Ok(snap)) => {
             if out_telemetry_ptr != 0 {
-                let out = unsafe { std::slice::from_raw_parts_mut(out_telemetry_ptr as *mut f32, 12) };
+                let out =
+                    unsafe { std::slice::from_raw_parts_mut(out_telemetry_ptr as *mut f32, 12) };
                 out[0] = snap.fps;
                 out[1] = snap.avg_frame_ms;
                 out[2] = snap.p50_frame_ms;

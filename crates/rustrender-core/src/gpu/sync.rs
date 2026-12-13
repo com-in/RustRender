@@ -20,8 +20,7 @@ impl FrameSyncManager {
         let mut slots = Vec::with_capacity(frames_in_flight);
         for _ in 0..frames_in_flight {
             let sem_info = vk::SemaphoreCreateInfo::default();
-            let fence_info =
-                vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
+            let fence_info = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
             let pool_info = vk::CommandPoolCreateInfo::default()
                 .queue_family_index(dev.graphics_queue_family)
                 .flags(vk::CommandPoolCreateFlags::TRANSIENT);

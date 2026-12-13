@@ -640,8 +640,9 @@ impl PerFrameGpuArena {
                 .map_memory(memory, 0, total_size, vk::MemoryMapFlags::empty())
         }
         .map_err(|e| RenderError::Vulkan("vkMapMemory(per_frame_arena)", e))?;
-        let mapped_ptr = NonNull::new(raw_ptr as *mut u8)
-            .ok_or_else(|| RenderError::InvalidConfig("vkMapMemory(per_frame_arena) null".into()))?;
+        let mapped_ptr = NonNull::new(raw_ptr as *mut u8).ok_or_else(|| {
+            RenderError::InvalidConfig("vkMapMemory(per_frame_arena) null".into())
+        })?;
 
         Ok(Self {
             buffer,
@@ -679,7 +680,11 @@ impl PerFrameGpuArena {
         debug_assert!(bytes.len() as u64 <= self.ubo_size);
         let off = self.ubo_offset(frame_index) as usize;
         unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped_ptr.as_ptr().add(off), bytes.len());
+            std::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                self.mapped_ptr.as_ptr().add(off),
+                bytes.len(),
+            );
         }
     }
 

@@ -41,8 +41,11 @@ impl ChunkVertex {
         let qx = (local_x.clamp(0.0, 16.0) * 16.0).round() as u32 & 0x1FF;
         let qy = (local_y.clamp(0.0, 16.0) * 16.0).round() as u32 & 0x1FF;
         let qz = (local_z.clamp(0.0, 16.0) * 16.0).round() as u32 & 0x1FF;
-        let pos_meta =
-            qx | (qy << 9) | (qz << 18) | (((face_dir as u32) & 0x7) << 27) | (((ao_2bit as u32) & 0x3) << 30);
+        let pos_meta = qx
+            | (qy << 9)
+            | (qz << 18)
+            | (((face_dir as u32) & 0x7) << 27)
+            | (((ao_2bit as u32) & 0x3) << 30);
 
         let qu = (u.clamp(0.0, 1.0) * 65535.0).round() as u32 & 0xFFFF;
         let qv = (v.clamp(0.0, 1.0) * 65535.0).round() as u32 & 0xFFFF;
@@ -109,7 +112,11 @@ impl ChunkSectionPos {
 
     #[inline]
     pub fn world_origin(self) -> DVec3 {
-        DVec3::new((self.x * 16) as f64, (self.y * 16) as f64, (self.z * 16) as f64)
+        DVec3::new(
+            (self.x * 16) as f64,
+            (self.y * 16) as f64,
+            (self.z * 16) as f64,
+        )
     }
 }
 
@@ -185,7 +192,7 @@ pub struct ChunkManager {
     pending_removals: Vec<(ChunkSectionPos, ChunkRenderLayer)>,
 
     // Reusable per-frame scratch arrays (zero heap allocation per frame)
-    vis_solid: Vec<(u32, f32, usize)>,       // (slab_idx, dist_sq, dense_idx)
+    vis_solid: Vec<(u32, f32, usize)>, // (slab_idx, dist_sq, dense_idx)
     vis_cutout: Vec<(u32, f32, usize)>,
     vis_translucent: Vec<(u32, f32, usize)>,
     solid_batches: Vec<IndirectBatchRange>,
@@ -408,7 +415,9 @@ impl ChunkManager {
             match sec.layer {
                 ChunkRenderLayer::Solid => self.vis_solid.push((slab_idx, dist_sq, idx)),
                 ChunkRenderLayer::Cutout => self.vis_cutout.push((slab_idx, dist_sq, idx)),
-                ChunkRenderLayer::Translucent => self.vis_translucent.push((slab_idx, dist_sq, idx)),
+                ChunkRenderLayer::Translucent => {
+                    self.vis_translucent.push((slab_idx, dist_sq, idx))
+                }
             }
         }
 
@@ -426,7 +435,9 @@ impl ChunkManager {
         let indirects = per_frame.indirect_slice_mut(frame_index);
         let mut cursor = 0usize;
 
-        let mut emit_layer = |list: &[(u32, f32, usize)], batches: &mut Vec<IndirectBatchRange>, cull_backfaces: bool| {
+        let mut emit_layer = |list: &[(u32, f32, usize)],
+                              batches: &mut Vec<IndirectBatchRange>,
+                              cull_backfaces: bool| {
             let mut cur_slab = vk::Buffer::null();
             let mut batch_start = cursor as u32;
             let mut batch_count = 0u32;
@@ -454,12 +465,12 @@ impl ChunkManager {
                     // Sodium-style 6-face directional back-face culling!
                     // Eliminates ~55-65% of triangles in the world before the GPU vertex shader ever runs!
                     let dir_visible = [
-                        rel_y < 0.0,         // 0: +Y (top)
-                        rel_y + 16.0 > 0.0,  // 1: -Y (bottom)
-                        rel_z < 0.0,         // 2: +Z (south)
-                        rel_z + 16.0 > 0.0,  // 3: -Z (north)
-                        rel_x < 0.0,         // 4: +X (east)
-                        rel_x + 16.0 > 0.0,  // 5: -X (west)
+                        rel_y < 0.0,        // 0: +Y (top)
+                        rel_y + 16.0 > 0.0, // 1: -Y (bottom)
+                        rel_z < 0.0,        // 2: +Z (south)
+                        rel_z + 16.0 > 0.0, // 3: -Z (north)
+                        rel_x < 0.0,        // 4: +X (east)
+                        rel_x + 16.0 > 0.0, // 5: -X (west)
                     ];
 
                     let mut quad_off = 0u32;
@@ -542,7 +553,12 @@ impl ChunkManager {
     #[inline]
     pub fn bind_shared_index_buffer(&self, device: &ash::Device, cmd: vk::CommandBuffer) {
         unsafe {
-            device.cmd_bind_index_buffer(cmd, self.shared_quad_ibo.buffer, 0, vk::IndexType::UINT16);
+            device.cmd_bind_index_buffer(
+                cmd,
+                self.shared_quad_ibo.buffer,
+                0,
+                vk::IndexType::UINT16,
+            );
         }
     }
 
@@ -561,9 +577,11 @@ impl ChunkManager {
         let (batches, pipeline, alpha_cutoff) = match layer {
             ChunkRenderLayer::Solid => (&self.solid_batches, pipelines.chunk_solid, 0.0f32),
             ChunkRenderLayer::Cutout => (&self.cutout_batches, pipelines.chunk_cutout, 0.5f32),
-            ChunkRenderLayer::Translucent => {
-                (&self.translucent_batches, pipelines.chunk_translucent, 0.0f32)
-            }
+            ChunkRenderLayer::Translucent => (
+                &self.translucent_batches,
+                pipelines.chunk_translucent,
+                0.0f32,
+            ),
         };
 
         if batches.is_empty() {
@@ -603,7 +621,8 @@ impl ChunkManager {
 
                 if use_mdi {
                     // EXTREME OPTIMIZATION: Entire slab of hundreds of chunks in ONE single Vulkan draw call!
-                    let off = base_indirect_off + (batch.first_cmd_index as u64 * cmd_stride as u64);
+                    let off =
+                        base_indirect_off + (batch.first_cmd_index as u64 * cmd_stride as u64);
                     dev.device.cmd_draw_indexed_indirect(
                         cmd,
                         per_frame.buffer,
@@ -650,8 +669,11 @@ impl ChunkManager {
             && dev.profile.supports_draw_indirect_first_instance;
 
         unsafe {
-            dev.device
-                .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipelines.chunk_shadow);
+            dev.device.cmd_bind_pipeline(
+                cmd,
+                vk::PipelineBindPoint::GRAPHICS,
+                pipelines.chunk_shadow,
+            );
             dev.device.cmd_bind_descriptor_sets(
                 cmd,
                 vk::PipelineBindPoint::GRAPHICS,

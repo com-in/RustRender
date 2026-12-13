@@ -36,8 +36,10 @@ impl VkDeviceContext {
         for pd in physical_devices {
             let props = unsafe { inst.instance.get_physical_device_properties(pd) };
             let features = unsafe { inst.instance.get_physical_device_features(pd) };
-            let queue_families =
-                unsafe { inst.instance.get_physical_device_queue_family_properties(pd) };
+            let queue_families = unsafe {
+                inst.instance
+                    .get_physical_device_queue_family_properties(pd)
+            };
 
             let mut graphics_idx = None;
             let mut present_idx = None;
@@ -205,11 +207,7 @@ impl VkDeviceContext {
                     if let Err(e) = fs::write(path, &data) {
                         log::warn!("Failed to persist VkPipelineCache to {:?}: {e}", path);
                     } else {
-                        log::info!(
-                            "Saved VkPipelineCache ({} bytes) to {:?}",
-                            data.len(),
-                            path
-                        );
+                        log::info!("Saved VkPipelineCache ({} bytes) to {:?}", data.len(), path);
                     }
                 }
             }
@@ -283,7 +281,8 @@ impl Drop for VkDeviceContext {
         unsafe {
             let _ = self.device.device_wait_idle();
             self.save_pipeline_cache();
-            self.device.destroy_pipeline_cache(self.pipeline_cache, None);
+            self.device
+                .destroy_pipeline_cache(self.pipeline_cache, None);
             self.device.destroy_device(None);
         }
     }
