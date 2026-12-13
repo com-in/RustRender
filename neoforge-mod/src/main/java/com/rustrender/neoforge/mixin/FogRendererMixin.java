@@ -64,4 +64,25 @@ public abstract class FogRendererMixin {
         rustrender$lastRain = rain;
         rustrender$lastDarken = darkenWorldAmount;
     }
+
+    @Inject(method = "setupFog(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/FogRenderer$FogMode;FZF)V",
+            at = @At("TAIL"))
+    private static void rustrender$applyExtraFogOptions(
+            Camera camera, FogRenderer.FogMode fogMode, float farPlaneDistance,
+            boolean nearFog, float partialTick, CallbackInfo ci) {
+        if (!RustRenderNeoForgeMod.isEnabled()) return;
+        var cfg = RustRenderNeoForgeMod.config();
+        FogType ft = camera != null ? camera.getFluidInCamera() : FogType.NONE;
+        boolean disableFog = !cfg.renderFog
+                || (ft == FogType.WATER && !cfg.renderUnderwaterFog)
+                || (ft == FogType.LAVA && !cfg.renderLavaFog);
+        if (disableFog) {
+            RenderSystem.setShaderFogStart(1_000_000.0f);
+            RenderSystem.setShaderFogEnd(2_000_000.0f);
+        } else if (cfg.fogDistanceMultiplier != 100 && ft == FogType.NONE) {
+            float mult = cfg.fogDistanceMultiplier * 0.01f;
+            RenderSystem.setShaderFogStart(RenderSystem.getShaderFogStart() * mult);
+            RenderSystem.setShaderFogEnd(RenderSystem.getShaderFogEnd() * mult);
+        }
+    }
 }

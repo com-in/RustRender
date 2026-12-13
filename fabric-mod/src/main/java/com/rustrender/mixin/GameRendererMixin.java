@@ -3,6 +3,7 @@ package com.rustrender.mixin;
 import com.rustrender.RustRenderMod;
 import com.rustrender.bench.RealGameBench;
 import com.rustrender.render.RustRenderBackend;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,6 +29,13 @@ public abstract class GameRendererMixin {
         if (RustRenderMod.isActive()) {
             long t0 = RealGameBench.ENABLED ? System.nanoTime() : 0L;
             RustRenderBackend.getInstance().endFrameAndPresent();
+            if (!RealGameBench.ENABLED) {
+                var cfg = RustRenderMod.config();
+                if (cfg.reduceFpsWhen > 0 && !MinecraftClient.getInstance().isWindowFocused()) {
+                    long sleepMs = Math.max(10L, 1000L / Math.max(5, cfg.unfocusedFpsLimit));
+                    try { Thread.sleep(sleepMs); } catch (InterruptedException ignored) {}
+                }
+            }
             if (RealGameBench.ENABLED) {
                 RealGameBench.addRustEndFrameNs(System.nanoTime() - t0);
             }

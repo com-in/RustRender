@@ -10,6 +10,9 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.boss.WitherEntity;
 import net.minecraft.entity.boss.dragon.EnderDragonEntity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.decoration.ItemFrameEntity;
+import net.minecraft.entity.decoration.painting.PaintingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,6 +26,12 @@ public abstract class EntityRenderDispatcherMixin {
             E entity, Frustum frustum, double camX, double camY, double camZ,
             CallbackInfoReturnable<Boolean> cir) {
         if (!RustRenderMod.isActive()) return;
+        var cfg = RustRenderMod.config();
+        if (!cfg.renderEntities && !(entity instanceof PlayerEntity)) { cir.setReturnValue(false); return; }
+        if (!cfg.renderItemFrames && entity instanceof ItemFrameEntity) { cir.setReturnValue(false); return; }
+        if (!cfg.renderArmorStands && entity instanceof ArmorStandEntity) { cir.setReturnValue(false); return; }
+        if (!cfg.renderPaintings && entity instanceof PaintingEntity) { cir.setReturnValue(false); return; }
+        if (!cfg.useEntityCulling) return;
         if (entity instanceof PlayerEntity || entity instanceof EnderDragonEntity || entity instanceof WitherEntity) return;
         if (entity.isGlowing() || entity.ignoreCameraFrustum) return;
 

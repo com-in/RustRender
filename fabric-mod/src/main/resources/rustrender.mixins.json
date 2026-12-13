@@ -16,6 +16,7 @@
     "RenderSystemMixin",
     "FramebufferMixin",
     "AbstractTextureMixin",
+    "SpriteAtlasTextureMixin",
     "GlStateManagerMixin",
     "ShaderProgramMixin",
     "GlUniformMixin",

@@ -540,14 +540,10 @@ public final class TerrainMdiRenderer {
 
         RustRenderConfig cfg = RustRenderNeoForgeMod.config();
         boolean useCutout = (layerId == 1 || layerId == 4);
-        boolean useShaders = cfg.shadersEnabled;
 
-        int prog = useShaders
-                ? (useCutout ? shaderCutoutProg : shaderSolidProg)
-                : (useCutout ? fastCutoutProg : fastSolidProg);
-        ShaderUniforms uni = useShaders
-                ? (useCutout ? shaderCutoutUni : shaderSolidUni)
-                : (useCutout ? fastCutoutUni : fastSolidUni);
+        // External user-imported shader packs run via ExternalShaderPipeline (no hardcoded mod shader overrides)
+        int prog = useCutout ? fastCutoutProg : fastSolidProg;
+        ShaderUniforms uni = useCutout ? fastCutoutUni : fastSolidUni;
 
         GlStateManager._glUseProgram(prog);
         tmpMvp.get(tmpMvpArr);
@@ -561,16 +557,19 @@ public final class TerrainMdiRenderer {
         GL20.glUniform4f(uni.uColorModulator, colorMod[0], colorMod[1], colorMod[2], colorMod[3]);
         float fogStart = RenderSystem.getShaderFogStart();
         float fogEnd = RenderSystem.getShaderFogEnd();
+        if (!cfg.renderFog) {
+            fogStart = 1_000_000.0f;
+            fogEnd = 2_000_000.0f;
+        } else if (cfg.fogDistanceMultiplier != 100) {
+            float mult = cfg.fogDistanceMultiplier * 0.01f;
+            fogStart *= mult;
+            fogEnd *= mult;
+        }
         float invFogRange = 1.0f / Math.max(0.001f, fogEnd - fogStart);
         GL20.glUniform2f(uni.uFogParams, invFogRange, -fogStart * invFogRange);
         float[] fogCol = RenderSystem.getShaderFogColor();
-        GL20.glUniform4f(uni.uFogColor, fogCol[0], fogCol[1], fogCol[2], fogCol[3]);
+        GL20.glUniform4f(uni.uFogColor, fogCol[0], fogCol[1], fogCol[2], cfg.renderFog ? fogCol[3] : 0.0f);
         GL20.glUniform1i(uni.uFogShape, RenderSystem.getShaderFogShape().getIndex());
-
-        if (useShaders) {
-            GL20.glUniform4f(uni.uShaderParams, 1.0f, timeSec, cfg.waterWaveAmp, cfg.foliageWaveAmp);
-            GL20.glUniform4f(uni.uToneParams, cfg.exposure, cfg.saturation, cfg.acesTonemap ? 1.0f : 0.0f, skyLight);
-        }
 
         int slotIdx = layerId * RING_SLOTS + activeRingSlot[layerId];
         GlStateManager._glBindVertexArray(vaos[slotIdx]);

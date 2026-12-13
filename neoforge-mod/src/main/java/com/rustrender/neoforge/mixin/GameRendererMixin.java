@@ -5,6 +5,7 @@ import com.rustrender.neoforge.bench.ModCompatTest;
 import com.rustrender.neoforge.bench.RealGameBench;
 import com.rustrender.neoforge.render.RustRenderBackend;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -37,6 +38,14 @@ public abstract class GameRendererMixin {
     private void rustrender$endFrame(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
         if (RustRenderNeoForgeMod.isActive()) {
             RustRenderBackend.getInstance().endFrameAndPresent();
+            // Sodium "Reduce FPS when minimized / unfocused" power-saving throttle
+            if (!RealGameBench.ENABLED && !ModCompatTest.ENABLED) {
+                var cfg = RustRenderNeoForgeMod.config();
+                if (cfg.reduceFpsWhen > 0 && !Minecraft.getInstance().isWindowActive()) {
+                    long sleepMs = Math.max(10L, 1000L / Math.max(5, cfg.unfocusedFpsLimit));
+                    try { Thread.sleep(sleepMs); } catch (InterruptedException ignored) {}
+                }
+            }
         }
         if (RealGameBench.ENABLED) {
             RealGameBench.addGameRenderNs(System.nanoTime() - rustrender$tGameStart);
@@ -44,6 +53,9 @@ public abstract class GameRendererMixin {
         }
         if (ModCompatTest.ENABLED) {
             ModCompatTest.onFrameEnd();
+        }
+        if (RealGameBench.UI_VERIFY_ENABLED) {
+            RealGameBench.onUiVerifyFrameEnd();
         }
     }
 }

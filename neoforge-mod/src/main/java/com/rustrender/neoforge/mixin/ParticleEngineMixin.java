@@ -31,8 +31,35 @@ public abstract class ParticleEngineMixin {
     private void rustrender$skipEmptyParticles(
             LightTexture lightTexture, Camera camera, float partialTick,
             Frustum frustum, Predicate<ParticleRenderType> predicate, CallbackInfo ci) {
-        if (RustRenderNeoForgeMod.isActive() && this.particles.isEmpty()) {
+        if (!RustRenderNeoForgeMod.isActive()) return;
+        if (!RustRenderNeoForgeMod.config().particleAll || this.particles.isEmpty()) {
             ci.cancel();
         }
+    }
+
+    @Inject(method = "add", at = @At("HEAD"), cancellable = true)
+    private void rustrender$filterParticlesByType(Particle particle, CallbackInfo ci) {
+        if (particle == null || !RustRenderNeoForgeMod.isEnabled()) return;
+        var cfg = RustRenderNeoForgeMod.config();
+        if (!cfg.particleAll) {
+            ci.cancel();
+            return;
+        }
+        // Zero-allocation fast-path when all granular particle toggles are ON (default)
+        if (cfg.particleRainSplash && cfg.particleExplosion && cfg.particleWater && cfg.particleSmoke
+                && cfg.particlePotion && cfg.particlePortal && cfg.particleBlockBreak
+                && cfg.particleDamage && cfg.particleFire) {
+            return;
+        }
+        String name = particle.getClass().getSimpleName();
+        if (!cfg.particleRainSplash && name.contains("WaterDrop")) { ci.cancel(); return; }
+        if (!cfg.particleExplosion && (name.contains("Explode") || name.contains("HugeExplosion"))) { ci.cancel(); return; }
+        if (!cfg.particleWater && (name.contains("Bubble") || name.contains("Splash") || name.contains("Wake"))) { ci.cancel(); return; }
+        if (!cfg.particleSmoke && (name.contains("Smoke") || name.contains("Campfire"))) { ci.cancel(); return; }
+        if (!cfg.particlePotion && name.contains("Spell")) { ci.cancel(); return; }
+        if (!cfg.particlePortal && name.contains("Portal")) { ci.cancel(); return; }
+        if (!cfg.particleBlockBreak && name.contains("Terrain")) { ci.cancel(); return; }
+        if (!cfg.particleDamage && (name.contains("Crit") || name.contains("Heart") || name.contains("AttackSweep"))) { ci.cancel(); return; }
+        if (!cfg.particleFire && (name.contains("Flame") || name.contains("Lava"))) { ci.cancel(); }
     }
 }

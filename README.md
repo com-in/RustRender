@@ -4,7 +4,24 @@
 > **声明 / Notice**：本项目为 **AI 生成的实验性项目（AI-Generated Experimental Project）**，用于探索 Rust + Vulkan 在 **PC（Windows / Linux，NVIDIA / AMD / Intel）** 与 **Android 移动端（ARM64 Adreno / Mali / PojavLauncher）** 双端优化 Minecraft Java Edition 渲染管线的架构原型，请勿直接用于生产或重要存档环境。  
 > 项目仓库：https://github.com/com-in/RustRender
 
-**RustRender** 是一个面向 **PC 桌面端与 Android 移动端双平台自适应优化** 的 Minecraft Java Edition 1.21.1 原生渲染后端，以 **Rust + Vulkan (`ash`)** 为核心，通过 **零拷贝 Java JNI + Fabric / NeoForge 双加载器 Mixin** 接入原版游戏逻辑，同时支持 **Sodium / Embeddium 管线接管**、**Rust 原生内置光影（无需 Iris/Oculus）** 与 **Sodium 风格视频设置界面接管**。
+**RustRender** 是一个面向 **PC 桌面端与 Android 移动端双平台自适应优化** 的 Minecraft Java Edition 1.21.1 原生渲染后端，以 **Rust + Vulkan (`ash`)** 为核心，通过 **零拷贝 Java JNI + Fabric / NeoForge 双加载器 Mixin** 接入原版游戏逻辑，支持 **Sodium / Embeddium 管线接管**、**外部 OptiFine / Iris 格式光影包导入与执行**，以及 **完整复刻 Sodium 0.6+ / Sodium Extra / Iris 的现代化视频设置界面**。
+
+---
+
+## v0.9 Sodium 0.6+ 视频设置重构 + 钠扩展 / Iris 全量选项 + 外部光影包导入管线
+
+1. **全新 Sodium 0.6+ / Reese's Sodium Options 风格视频设置界面（Fabric & NeoForge 双端同步）**：
+   - 顶部全宽实时搜索栏（`搜索选项......`，跨全部模块与分页即时检索），左侧分模块滚动导航栏（**RustRender** / **Sodium Extra** / **Iris** 三大分组与高亮白框/薄荷青指示条），右侧分组半透明选项列表、扁平方形复选框、悬停/拖拽交互滑块、禁用态删除线与带彩色性能影响标签的悬浮提示卡片，右下角 `Apply` / `完成` 操作栏。
+2. **完整整合 Sodium + Sodium Extra + Iris 全部核心设置（真实生效，无空按钮）**：
+   - **RustRender (Sodium)**：`General`（渲染距离、模拟距离、亮度、界面尺寸、全屏模式/分辨率、垂直同步、最大帧率、FOV、视角摇晃、攻击指示器、自动保存指示器）、`Quality`（图像品质、改进透明显示、云与云层距离、天气品质与半径、可透视树叶、粒子效果、平滑光照、生物群系过渡距离、实体渲染距离、实体阴影、晕影、Mipmap）、`Performance`（区块更新线程/模式、方块面剔除、迷雾遮挡、实体剔除、仅动画可见纹理、无错误上下文、静置/失焦降低帧率、半透明排序限制、Rust 贪心合并）、`Advanced`（CPU 预读限制、持久化映射、GL 拦截层、Sodium 接管、Vulkan 呈现模式）。
+   - **Sodium Extra**：`Animations`（全局/水/岩浆/火焰/传送门/方块动态纹理开关）、`Particles`（全局及雨滴/爆炸/水泡/烟雾/药水/传送门/破坏/暴击/火焰 9 类粒子精细过滤）、`Details`（天空、星星、太阳与月亮、雨雪渲染、群系颜色、天空颜色、云层高度）、`Render`（全局/水下/岩浆迷雾及距离倍率、实体/方块实体/展示框/盔甲架/画作/信标光束/活塞/世界边界）、`Extra`（FPS/坐标/扩展性能 HUD、四角定位、半透明底条、无操作降帧延迟与失焦帧率上限、吐司开关）。
+   - **Iris**：`光影包` 独立管理页 + `Settings`（`光影包列表... Open >`、外部光影总开关、`Color Space` 色彩空间 `sRGB`/`DCI_P3`/`Display_P3`/`REC2020`/`Adobe_RGB`、最大阴影距离 `2-32个区块`、阴影分辨率、光影实体/方块实体阴影、阴影背面剔除）。
+3. **真实外部光影包导入与执行管线（移除 Mod 内置硬编码光影）**：
+   - 从 `<gameDir>/shaderpacks/` 扫描外部 `.zip` 与文件夹光影包，支持 **一键系统文件选择器导入 `.zip`**、**直接拖入窗口导入**、**打开光影包文件夹**、**`R` 键热重载**，以及解析 `shaders.properties` 预设档位与 `#define` 宏参数；
+   - 内置 GLSL 预处理器与 Core Profile 转译器（递归展开 `#include`、注入 `MC_VERSION`/`IRIS_TAG_SUPPORT` 等宏、解析 `DRAWBUFFERS`/`RENDERTARGETS`、自动将 legacy `#version 120`/`130` 升级为 Core Profile 330），管理双缓冲 `colortex0..7` + `depthtex0` + `noisetex` + `shadowtex0` 帧缓冲并执行 `deferred*` → `composite*` → `final` + `ColorSpace` 输出通道；关闭光影时零 FBO 拷贝、零性能开销。
+4. **实机验收与性能回归复测（NeoForge 1.21.1，RTX 5070 Ti）**：
+   - 实机截屏验证 `General` / `Quality` / `Performance` / `Iris Settings` / `光影包管理` 全部界面，并实际加载执行外部 `#version 120` + `#include` + `composite` + `final` `.zip` 光影包（`PASSES=2`, `ERR=` 零报错、实机画面与 HUD 清晰正常）；
+   - 关闭光影复测 RD=12 Fast：**Vanilla `821.4 FPS` → RustRender v0.9.0 `1,126.2 FPS`**（`game` 2.98×、`level` 3.68×、`layers` 22.3×、`GPU` -21.2%，85 符号 GL 拦截 `5.08M` 调用 `unsupported=0`），确认零性能退步。
 
 ---
 

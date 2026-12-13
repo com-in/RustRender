@@ -5,6 +5,7 @@ import com.rustrender.config.RustRenderConfig;
 import com.rustrender.nativebridge.NativeLoader;
 import com.rustrender.nativebridge.NativeRenderer;
 import com.rustrender.nativebridge.NativeWindowBridge;
+import com.rustrender.shader.ExternalShaderPipeline;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -132,22 +133,26 @@ public final class RustRenderBackend {
     }
 
     public void applyConfig(RustRenderConfig cfg) {
-        if (nativeHandle == 0L || cfg == null) {
+        if (cfg == null) {
+            return;
+        }
+        ExternalShaderPipeline.getInstance().requestReload();
+        if (nativeHandle == 0L) {
             return;
         }
         NativeRenderer.nativeSetGreedyMeshing(nativeHandle, cfg.greedyMeshing);
         NativeRenderer.nativeSetShaderConfig(
                 nativeHandle,
-                cfg.shadersEnabled,
+                cfg.hasActiveExternalShaderPack(),
                 cfg.shadowsEnabled,
                 cfg.shadowResolution,
-                cfg.shadowStrength,
-                cfg.shadowDistance,
-                cfg.waterWaveAmp,
-                cfg.foliageWaveAmp,
-                cfg.exposure,
-                cfg.saturation,
-                cfg.acesTonemap);
+                0.72f,
+                cfg.maxShadowDistance * 16.0f,
+                0.0f,
+                0.0f,
+                1.0f,
+                1.0f,
+                false);
     }
 
     public void onResize(int width, int height) {
@@ -227,6 +232,7 @@ public final class RustRenderBackend {
 
     public synchronized void shutdown() {
         initialized = false;
+        ExternalShaderPipeline.getInstance().shutdown();
         terrainMdi.shutdown();
         if (nativeHandle != 0L) {
             long h = nativeHandle;

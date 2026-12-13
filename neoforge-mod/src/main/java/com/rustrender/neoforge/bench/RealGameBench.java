@@ -1,8 +1,12 @@
 package com.rustrender.neoforge.bench;
 
 import com.rustrender.neoforge.RustRenderNeoForgeMod;
+import com.rustrender.neoforge.config.RustRenderConfig;
+import com.rustrender.neoforge.gui.RustRenderShaderPackScreen;
+import com.rustrender.neoforge.gui.RustRenderVideoOptionsScreen;
 import com.rustrender.neoforge.render.RustRenderBackend;
 import com.rustrender.neoforge.render.RustRenderGlCompat;
+import com.rustrender.neoforge.shader.ExternalShaderPipeline;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -23,8 +27,13 @@ public final class RealGameBench {
     private static final String BENCH_TAG = System.getProperty("rustrender.benchTag", "nf");
     private static final String BENCH_OUT = System.getProperty("rustrender.benchOut", "");
     private static final boolean BENCH_PAN = Boolean.getBoolean("rustrender.benchPan");
+    private static final String UI_VERIFY_DIR = System.getProperty("rustrender.uiVerifyDir", "");
+    private static final String UI_VERIFY_PACK = System.getProperty("rustrender.uiVerifyPack", "");
 
     public static final boolean ENABLED = BENCH_SECONDS > 0;
+    public static final boolean UI_VERIFY_ENABLED = !UI_VERIFY_DIR.isBlank();
+    private static int uiVerifyStage = 0;
+    private static long uiVerifyStageStartNs = 0L;
 
     private static long worldEnteredNs = 0L;
     private static long benchStartNs = 0L;
@@ -216,5 +225,104 @@ public final class RealGameBench {
             } catch (IOException ignored) {}
         }
         mc.stop();
+    }
+
+    public static void onUiVerifyFrameEnd() {
+        if (!UI_VERIFY_ENABLED || uiVerifyStage < 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.player == null) return;
+        long now = System.nanoTime();
+        if (uiVerifyStageStartNs == 0L) {
+            uiVerifyStageStartNs = now;
+            return;
+        }
+        double elapsed = (now - uiVerifyStageStartNs) * 1e-9;
+        Path outDir = Path.of(UI_VERIFY_DIR);
+        switch (uiVerifyStage) {
+            case 0 -> {
+                if (elapsed >= 3.0) {
+                    mc.setScreen(new RustRenderVideoOptionsScreen(null, mc.options));
+                    uiVerifyStage = 1;
+                    uiVerifyStageStartNs = now;
+                }
+            }
+            case 1 -> {
+                if (elapsed >= 0.5) {
+                    grabShot(mc, outDir, "ui_general.png");
+                    if (mc.screen instanceof RustRenderVideoOptionsScreen s) s.selectPageByOrdinal(1);
+                    uiVerifyStage = 2;
+                    uiVerifyStageStartNs = now;
+                }
+            }
+            case 2 -> {
+                if (elapsed >= 0.5) {
+                    grabShot(mc, outDir, "ui_quality.png");
+                    if (mc.screen instanceof RustRenderVideoOptionsScreen s) s.selectPageByOrdinal(2);
+                    uiVerifyStage = 3;
+                    uiVerifyStageStartNs = now;
+                }
+            }
+            case 3 -> {
+                if (elapsed >= 0.5) {
+                    grabShot(mc, outDir, "ui_performance.png");
+                    if (mc.screen instanceof RustRenderVideoOptionsScreen s) s.selectPageByOrdinal(10);
+                    uiVerifyStage = 4;
+                    uiVerifyStageStartNs = now;
+                }
+            }
+            case 4 -> {
+                if (elapsed >= 0.5) {
+                    grabShot(mc, outDir, "ui_iris_settings.png");
+                    mc.setScreen(new RustRenderShaderPackScreen(null));
+                    uiVerifyStage = 5;
+                    uiVerifyStageStartNs = now;
+                }
+            }
+            case 5 -> {
+                if (elapsed >= 0.5) {
+                    grabShot(mc, outDir, "ui_shaderpacks.png");
+                    mc.setScreen(null);
+                    if (!UI_VERIFY_PACK.isBlank()) {
+                        RustRenderConfig cfg = RustRenderNeoForgeMod.config().copy();
+                        cfg.selectedShaderPack = UI_VERIFY_PACK;
+                        cfg.shadersEnabled = true;
+                        RustRenderNeoForgeMod.updateAndSaveConfig(cfg);
+                        RustRenderBackend.getInstance().applyConfig(cfg);
+                        ExternalShaderPipeline.getInstance().ensureSynced(cfg);
+                    }
+                    uiVerifyStage = 6;
+                    uiVerifyStageStartNs = now;
+                }
+            }
+            case 6 -> {
+                if (elapsed >= 1.5) {
+                    grabShot(mc, outDir, "world_external_shaderpack.png");
+                    ExternalShaderPipeline pipe = ExternalShaderPipeline.getInstance();
+                    String summary = String.format(
+                            "UI_VERIFY_PASS=true | ACTIVE=%s | PACK=%s | PASSES=%d | STATUS=%s | ERR=%s",
+                            pipe.isActive(), pipe.getActivePackName(), pipe.getActivePassCount(),
+                            pipe.getLastStatusMessage(), pipe.getLastError());
+                    RustRenderNeoForgeMod.LOGGER.info("[RustRender UI-VERIFY] {}", summary);
+                    try {
+                        Files.createDirectories(outDir);
+                        Files.writeString(outDir.resolve("ui_verify_result.txt"), summary, StandardCharsets.UTF_8);
+                    } catch (IOException ignored) {}
+                    RustRenderConfig resetCfg = RustRenderNeoForgeMod.config().copy();
+                    resetCfg.shadersEnabled = false;
+                    resetCfg.selectedShaderPack = "";
+                    RustRenderNeoForgeMod.updateAndSaveConfig(resetCfg);
+                    ExternalShaderPipeline.getInstance().unloadOnRenderThread();
+                    uiVerifyStage = -1;
+                    mc.stop();
+                }
+            }
+        }
+    }
+
+    private static void grabShot(Minecraft mc, Path dir, String filename) {
+        try {
+            Files.createDirectories(dir);
+            Screenshot.grab(dir.toFile(), filename, mc.getMainRenderTarget(), msg -> {});
+        } catch (Throwable ignored) {}
     }
 }

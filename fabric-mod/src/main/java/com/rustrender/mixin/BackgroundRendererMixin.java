@@ -59,4 +59,24 @@ public abstract class BackgroundRendererMixin {
         rustrender$lastRain = rain;
         rustrender$lastDarken = skyDarkness;
     }
+
+    @Inject(method = "applyFog", at = @At("TAIL"))
+    private static void rustrender$applyExtraFogOptions(
+            Camera camera, BackgroundRenderer.FogType fogType, float viewDistance,
+            boolean thickFog, float tickDelta, CallbackInfo ci) {
+        if (!RustRenderMod.isEnabled()) return;
+        var cfg = RustRenderMod.config();
+        CameraSubmersionType sub = camera != null ? camera.getSubmersionType() : CameraSubmersionType.NONE;
+        boolean disableFog = !cfg.renderFog
+                || (sub == CameraSubmersionType.WATER && !cfg.renderUnderwaterFog)
+                || (sub == CameraSubmersionType.LAVA && !cfg.renderLavaFog);
+        if (disableFog) {
+            RenderSystem.setShaderFogStart(1_000_000.0f);
+            RenderSystem.setShaderFogEnd(2_000_000.0f);
+        } else if (cfg.fogDistanceMultiplier != 100 && sub == CameraSubmersionType.NONE) {
+            float mult = cfg.fogDistanceMultiplier * 0.01f;
+            RenderSystem.setShaderFogStart(RenderSystem.getShaderFogStart() * mult);
+            RenderSystem.setShaderFogEnd(RenderSystem.getShaderFogEnd() * mult);
+        }
+    }
 }

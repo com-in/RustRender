@@ -14,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
+import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -38,6 +39,11 @@ public abstract class BlockEntityRenderDispatcherMixin {
     private <E extends BlockEntity> void rustrender$cullOccludedBlockEntity(
             E blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, CallbackInfo ci) {
         if (!RustRenderNeoForgeMod.isActive() || this.camera == null) return;
+        var cfg = RustRenderNeoForgeMod.config();
+        if (!cfg.renderBlockEntities) { ci.cancel(); return; }
+        if (!cfg.renderBeaconBeams && blockEntity instanceof BeaconBlockEntity) { ci.cancel(); return; }
+        if (!cfg.renderPistons && blockEntity instanceof PistonMovingBlockEntity) { ci.cancel(); return; }
+        if (!cfg.useEntityCulling) return;
         if (blockEntity instanceof BeaconBlockEntity || blockEntity instanceof StructureBlockEntity) return;
 
         BlockEntityRenderer<E> renderer = this.getRenderer(blockEntity);

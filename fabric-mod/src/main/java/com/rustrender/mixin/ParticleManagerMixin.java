@@ -22,8 +22,31 @@ public abstract class ParticleManagerMixin {
     @Inject(method = "renderParticles", at = @At("HEAD"), cancellable = true)
     private void rustrender$skipEmptyParticles(
             LightmapTextureManager lightmapTextureManager, Camera camera, float tickDelta, CallbackInfo ci) {
-        if (RustRenderMod.isActive() && this.particles.isEmpty()) {
+        if (!RustRenderMod.isActive()) return;
+        if (!RustRenderMod.config().particleAll || this.particles.isEmpty()) {
             ci.cancel();
         }
+    }
+
+    @Inject(method = "addParticle(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true)
+    private void rustrender$filterParticlesByType(Particle particle, CallbackInfo ci) {
+        if (particle == null || !RustRenderMod.isEnabled()) return;
+        var cfg = RustRenderMod.config();
+        if (!cfg.particleAll) { ci.cancel(); return; }
+        if (cfg.particleRainSplash && cfg.particleExplosion && cfg.particleWater && cfg.particleSmoke
+                && cfg.particlePotion && cfg.particlePortal && cfg.particleBlockBreak
+                && cfg.particleDamage && cfg.particleFire) {
+            return;
+        }
+        String name = particle.getClass().getSimpleName();
+        if (!cfg.particleRainSplash && name.contains("RainSplash")) { ci.cancel(); return; }
+        if (!cfg.particleExplosion && name.contains("Explosion")) { ci.cancel(); return; }
+        if (!cfg.particleWater && (name.contains("Bubble") || name.contains("Splash") || name.contains("Fishing"))) { ci.cancel(); return; }
+        if (!cfg.particleSmoke && (name.contains("Smoke") || name.contains("Campfire"))) { ci.cancel(); return; }
+        if (!cfg.particlePotion && name.contains("Spell")) { ci.cancel(); return; }
+        if (!cfg.particlePortal && name.contains("Portal")) { ci.cancel(); return; }
+        if (!cfg.particleBlockBreak && name.contains("BlockDust")) { ci.cancel(); return; }
+        if (!cfg.particleDamage && (name.contains("Damage") || name.contains("Emotion") || name.contains("Sweep"))) { ci.cancel(); return; }
+        if (!cfg.particleFire && (name.contains("Flame") || name.contains("Lava"))) { ci.cancel(); }
     }
 }

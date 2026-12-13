@@ -4,8 +4,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.rustrender.neoforge.RustRenderNeoForgeMod;
 import com.rustrender.neoforge.bench.RealGameBench;
 import com.rustrender.neoforge.compat.SodiumCompat;
+import com.rustrender.neoforge.config.RustRenderConfig;
 import com.rustrender.neoforge.render.EntityBatchState;
 import com.rustrender.neoforge.render.RustRenderBackend;
+import com.rustrender.neoforge.shader.ExternalShaderPipeline;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import javax.annotation.Nullable;
 import net.minecraft.client.Camera;
@@ -139,8 +141,20 @@ public abstract class LevelRendererMixin {
     }
 
     @Inject(method = "renderLevel", at = @At("TAIL"))
-    private void rustrender$postRenderLevel(CallbackInfo ci) {
+    private void rustrender$postRenderLevel(
+            DeltaTracker deltaTracker,
+            boolean renderBlockOutline,
+            Camera camera,
+            GameRenderer gameRenderer,
+            LightTexture lightTexture,
+            Matrix4f frustumMatrix,
+            Matrix4f projectionMatrix,
+            CallbackInfo ci) {
         EntityBatchState.inWorldEntityPass = false;
+        if (RustRenderNeoForgeMod.isEnabled()) {
+            float partial = deltaTracker.getGameTimeDeltaPartialTick(false);
+            ExternalShaderPipeline.getInstance().executePostPasses(camera, partial, frustumMatrix, projectionMatrix);
+        }
         if (RealGameBench.ENABLED) {
             long now = System.nanoTime();
             RealGameBench.addPostPhaseNs(now - rustrender$tMarkPost);
@@ -192,8 +206,13 @@ public abstract class LevelRendererMixin {
         if (RealGameBench.ENABLED) RealGameBench.addSectionLayerNs(System.nanoTime() - rustrender$tLayerStart);
     }
 
-    @Inject(method = "renderSky", at = @At("HEAD"))
-    private void rustrender$preSky(CallbackInfo ci) { if (RealGameBench.ENABLED) rustrender$tSkyStart = System.nanoTime(); }
+    @Inject(method = "renderSky", at = @At("HEAD"), cancellable = true)
+    private void rustrender$preSky(CallbackInfo ci) {
+        if (RealGameBench.ENABLED) rustrender$tSkyStart = System.nanoTime();
+        if (RustRenderNeoForgeMod.isEnabled() && !RustRenderNeoForgeMod.config().detailSky) {
+            ci.cancel();
+        }
+    }
     @Inject(method = "renderSky", at = @At("TAIL"))
     private void rustrender$postSky(CallbackInfo ci) { if (RealGameBench.ENABLED) RealGameBench.addSkyNs(System.nanoTime() - rustrender$tSkyStart); }
 
@@ -239,6 +258,10 @@ public abstract class LevelRendererMixin {
     private void rustrender$skipSunnyWeather(
             LightTexture lightTexture, float partialTick, double camX, double camY, double camZ, CallbackInfo ci) {
         if (!RustRenderNeoForgeMod.isActive()) return;
+        if (!RustRenderNeoForgeMod.config().detailRainSnow) {
+            ci.cancel();
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && mc.level.getRainLevel(partialTick) <= 0.001f) {
             ci.cancel();
@@ -248,6 +271,11 @@ public abstract class LevelRendererMixin {
     @Inject(method = "renderWorldBorder", at = @At("HEAD"), cancellable = true)
     private void rustrender$skipDistantWorldBorder(Camera camera, CallbackInfo ci) {
         if (!RustRenderNeoForgeMod.isActive()) return;
+        RustRenderConfig cfg = RustRenderNeoForgeMod.config();
+        if (!cfg.renderWorldBorder) {
+            ci.cancel();
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {
             var wb = mc.level.getWorldBorder();

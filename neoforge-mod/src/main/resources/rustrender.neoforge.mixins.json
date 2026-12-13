@@ -16,6 +16,7 @@
     "RenderSystemMixin",
     "RenderTargetMixin",
     "AbstractTextureMixin",
+    "TextureAtlasMixin",
     "GlStateManagerMixin",
     "ShaderInstanceMixin",
     "UniformMixin",

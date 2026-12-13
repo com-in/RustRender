@@ -575,17 +575,10 @@ public final class TerrainMdiRenderer {
 
         RustRenderConfig cfg = RustRenderMod.config();
         boolean useCutout = (layerId == 1 || layerId == 4);
-        boolean useShaders = cfg.shadersEnabled;
 
-        int prog;
-        ShaderUniforms uni;
-        if (useShaders) {
-            prog = useCutout ? shaderCutoutProg : shaderSolidProg;
-            uni = useCutout ? shaderCutoutUni : shaderSolidUni;
-        } else {
-            prog = useCutout ? fastCutoutProg : fastSolidProg;
-            uni = useCutout ? fastCutoutUni : fastSolidUni;
-        }
+        // External user-imported shader packs run via ExternalShaderPipeline (no hardcoded mod shaders)
+        int prog = useCutout ? fastCutoutProg : fastSolidProg;
+        ShaderUniforms uni = useCutout ? fastCutoutUni : fastSolidUni;
 
         GlStateManager._glUseProgram(prog);
 
@@ -600,16 +593,19 @@ public final class TerrainMdiRenderer {
         GL20.glUniform4f(uni.uColorModulator, colorMod[0], colorMod[1], colorMod[2], colorMod[3]);
         float fogStart = RenderSystem.getShaderFogStart();
         float fogEnd = RenderSystem.getShaderFogEnd();
+        if (!cfg.renderFog) {
+            fogStart = 1_000_000.0f;
+            fogEnd = 2_000_000.0f;
+        } else if (cfg.fogDistanceMultiplier != 100) {
+            float mult = cfg.fogDistanceMultiplier * 0.01f;
+            fogStart *= mult;
+            fogEnd *= mult;
+        }
         float invFogRange = 1.0f / Math.max(0.001f, fogEnd - fogStart);
         GL20.glUniform2f(uni.uFogParams, invFogRange, -fogStart * invFogRange);
         float[] fogCol = RenderSystem.getShaderFogColor();
-        GL20.glUniform4f(uni.uFogColor, fogCol[0], fogCol[1], fogCol[2], fogCol[3]);
+        GL20.glUniform4f(uni.uFogColor, fogCol[0], fogCol[1], fogCol[2], cfg.renderFog ? fogCol[3] : 0.0f);
         GL20.glUniform1i(uni.uFogShape, RenderSystem.getShaderFogShape().getId());
-
-        if (useShaders) {
-            GL20.glUniform4f(uni.uShaderParams, 1.0f, timeSec, cfg.waterWaveAmp, cfg.foliageWaveAmp);
-            GL20.glUniform4f(uni.uToneParams, cfg.exposure, cfg.saturation, cfg.acesTonemap ? 1.0f : 0.0f, skyLight);
-        }
 
         // 5. Execute ONE single cached glMultiDrawElementsIndirect call (ZERO stalls on rotating camera!)
         int slotIdx = layerId * RING_SLOTS + activeRingSlot[layerId];

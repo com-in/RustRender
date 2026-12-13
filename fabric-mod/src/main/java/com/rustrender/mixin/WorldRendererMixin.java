@@ -6,6 +6,7 @@ import com.rustrender.bench.RealGameBench;
 import com.rustrender.compat.SodiumCompat;
 import com.rustrender.render.EntityBatchState;
 import com.rustrender.render.RustRenderBackend;
+import com.rustrender.shader.ExternalShaderPipeline;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
@@ -124,8 +125,20 @@ public abstract class WorldRendererMixin {
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void rustrender$afterWorldRender(CallbackInfo ci) {
+    private void rustrender$afterWorldRender(
+            RenderTickCounter tickCounter,
+            boolean renderBlockOutline,
+            Camera camera,
+            GameRenderer gameRenderer,
+            LightmapTextureManager lightmapTextureManager,
+            Matrix4f positionMatrix,
+            Matrix4f projectionMatrix,
+            CallbackInfo ci) {
         EntityBatchState.inWorldEntityPass = false;
+        if (RustRenderMod.isEnabled()) {
+            float tickDelta = tickCounter.getTickDelta(false);
+            ExternalShaderPipeline.getInstance().executePostPasses(camera, tickDelta, positionMatrix, projectionMatrix);
+        }
         if (RealGameBench.ENABLED) {
             RealGameBench.addRenderWorldNs(System.nanoTime() - rustrender$tWorldStart);
         }
@@ -194,9 +207,12 @@ public abstract class WorldRendererMixin {
         if (RealGameBench.ENABLED) RealGameBench.addRenderLayerNs(System.nanoTime() - rustrender$tLayerStart);
     }
 
-    @Inject(method = "renderSky", at = @At("HEAD"))
+    @Inject(method = "renderSky", at = @At("HEAD"), cancellable = true)
     private void rustrender$preSky(Matrix4f m1, Matrix4f m2, float f, Camera c, boolean b, Runnable r, CallbackInfo ci) {
         if (RealGameBench.ENABLED) rustrender$tSkyStart = System.nanoTime();
+        if (RustRenderMod.isEnabled() && !RustRenderMod.config().detailSky) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "renderSky", at = @At("TAIL"))
@@ -218,6 +234,10 @@ public abstract class WorldRendererMixin {
     private void rustrender$skipSunnyWeather(
             LightmapTextureManager manager, float tickDelta, double cameraX, double cameraY, double cameraZ, CallbackInfo ci) {
         if (!RustRenderMod.isActive()) return;
+        if (!RustRenderMod.config().detailRainSnow) {
+            ci.cancel();
+            return;
+        }
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.world != null && mc.world.getRainGradient(tickDelta) <= 0.001f) {
             ci.cancel();
@@ -227,6 +247,10 @@ public abstract class WorldRendererMixin {
     @Inject(method = "renderWorldBorder", at = @At("HEAD"), cancellable = true)
     private void rustrender$skipDistantWorldBorder(Camera camera, CallbackInfo ci) {
         if (!RustRenderMod.isActive()) return;
+        if (!RustRenderMod.config().renderWorldBorder) {
+            ci.cancel();
+            return;
+        }
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.world != null) {
             var wb = mc.world.getWorldBorder();

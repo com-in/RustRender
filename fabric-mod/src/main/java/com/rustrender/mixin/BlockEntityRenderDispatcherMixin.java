@@ -5,6 +5,7 @@ import com.rustrender.render.RustRenderBackend;
 import com.rustrender.render.VoxelOcclusionCuller;
 import net.minecraft.block.entity.BeaconBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.PistonBlockEntity;
 import net.minecraft.block.entity.StructureBlockBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
@@ -31,6 +32,11 @@ public abstract class BlockEntityRenderDispatcherMixin {
     private <E extends BlockEntity> void rustrender$cullOccludedBlockEntity(
             E blockEntity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, CallbackInfo ci) {
         if (!RustRenderMod.isActive() || this.camera == null) return;
+        var cfg = RustRenderMod.config();
+        if (!cfg.renderBlockEntities) { ci.cancel(); return; }
+        if (!cfg.renderBeaconBeams && blockEntity instanceof BeaconBlockEntity) { ci.cancel(); return; }
+        if (!cfg.renderPistons && blockEntity instanceof PistonBlockEntity) { ci.cancel(); return; }
+        if (!cfg.useEntityCulling) return;
         if (blockEntity instanceof BeaconBlockEntity || blockEntity instanceof StructureBlockBlockEntity) return;
 
         BlockEntityRenderer<E> renderer = this.get(blockEntity);
